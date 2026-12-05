@@ -1,3 +1,5 @@
 .venv/
 items.sqlite-wal
 items.sqlite-shm
+_site/
+__pycache__/

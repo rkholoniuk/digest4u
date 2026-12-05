@@ -3,29 +3,66 @@ Docstring for scripts.analyze
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import Any
-from .utils import clean_ws
+from urllib.parse import urlsplit
 
-THEMES: dict[str, list[str]] = {
-    "erc8004": ["erc-8004", "8004", "registry", "reputation", "identity nft", "validation"],
-    "payments": ["x402", "payment", "micropayment", "stablecoin", "402"],
-    "security": ["tee", "enclave", "attestation", "hsm", "signing", "key"],
-    "skills": ["skill", "mcp", "tool", "openclaw", "integration", "agent card"],
-    "market": ["marketplace", "directory", "indexer", "rank", "score", "discover"],
-    "trading": ["orderbook", "funding", "perp", "options", "iv", "skew", "vrp", "alpha"],
+
+# Prefer an explicit subject in the headline over the publisher's broader section.
+THEMES = {
+    "erc8004": r"erc[ -]?8004|8004\.org",
+    "security": (r"security|cybersecurity|securing|vulnerabilit(?:y|ies)|attestations?|enclaves?|"
+                 r"credentials?|access control|trusted access|private keys?|api keys?|key gates?|"
+                 r"provenance|watermark(?:s|ing)?|phishing|malware|scams?|passkeys?|tee|hsm"),
+    "payments": r"x402|payments?|micropayments?|stablecoins?|usdc",
+    "trading": (r"trading|traders?|order[ -]?books?|perpetuals?|perps?|funding rates?|"
+                r"implied volatility|options trading|yield farming"),
+    "market": r"marketplaces?|agent director(?:y|ies)|agent discovery",
+    "skills": r"skills?|mcp|openclaw|agent cards?|tool calling",
+    "research": r"research|benchmarks?|evaluat(?:ing|ion|ions)|model attribution|rlhf",
+}
+
+# Section paths are fallbacks for headlines with no clear topic.
+SECTIONS = {
+    "github.com": {
+        "/erc-8004/": "erc8004",
+        "/bankrbot/skills/": "skills",
+        "/bankrbot/openclaw-skills/": "skills",
+    },
+    "blog.google": {
+        "/company-news/": "company news",
+        "/alphabet/": "company news",
+        "/waze/": "products",
+        "/innovation-and-ai/infrastructure-and-cloud/": "cloud",
+        "/innovation-and-ai/technology/safety-security/": "security",
+        "/innovation-and-ai/technology/research/": "research",
+        "/innovation-and-ai/products/": "products",
+        "/innovation-and-ai/models-and-research/gemini-models/": "products",
+        "/innovation-and-ai/models-and-research/google-labs/": "products",
+        "/innovation-and-ai/models-and-research/": "research",
+        "/innovation-and-ai/google-labs/": "products",
+        "/products-and-platforms/": "products",
+        "/products/": "products",
+    },
+    "aws.amazon.com": {"/blogs/aws/": "cloud", "/blogs/machine-learning/": "cloud"},
+    "www.microsoft.com": {"/en-us/research/": "research"},
 }
 
 def bucket_item(title: str, url: str) -> str:
-    """Assign an item to a bucket based on its title and url."""
-    text = (clean_ws(title) + " " + (url or "")).lower()
-    best = "other"
-    best_hits = 0
-    for theme, words in THEMES.items():
-        hits = sum(1 for w in words if w in text)
-        if hits > best_hits:
-            best, best_hits = theme, hits
-    return best
+    """Classify a headline by whole terms, then by a known publisher section."""
+    for theme, terms in THEMES.items():
+        if re.search(r"\b(?:" + terms + r")\b", title or "", re.IGNORECASE):
+            return theme
+    try:
+        source = urlsplit(url or "")
+        sections = SECTIONS.get(source.hostname, {})
+    except ValueError:
+        return "other"
+    for prefix, theme in sections.items():
+        if source.path.lower().startswith(prefix):
+            return theme
+    return "other"
 
 def score_item(kind: str, bucket: str, title: str) -> float:
     """Assign a score to an item based on its kind, bucket, and title."""

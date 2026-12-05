@@ -31,7 +31,8 @@ def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, 
     lines.append(f"**Scorecard:** New items: {total} | Included: {included} | Clusters: {len(buckets)}")
     lines.append("")
 
-    order = ["erc8004","market","skills","payments","security","trading","other"]
+    order = ["erc8004", "market", "skills", "payments", "security", "trading",
+             "research", "products", "cloud", "company news", "other"]
     for theme in order:
         lst = buckets.get(theme) or []
         if not lst:
