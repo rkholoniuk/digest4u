@@ -1,0 +1,187 @@
+"""Daily collect / weekly build pipeline. Needs requirements.txt installed (skipped otherwise)."""
+from datetime import datetime, timedelta, timezone
+import importlib.util
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+DEPS = all(importlib.util.find_spec(m) for m in ("feedparser", "requests", "yaml", "dateutil", "openai"))
+
+if DEPS:
+    import requests
+
+    from scripts import collect as collect_mod
+    from scripts import run_weekly
+    from scripts.analyze import score_item
+    from scripts.health import FAIL_AFTER, broken, update_health
+    from scripts.store import load_items, save_items
+    from scripts.summarize_openai import parse_relevance
+
+NOW = datetime(2026, 12, 15, 6, 0, tzinfo=timezone.utc)
+WEEK = Path("digest/2026/2026-W51.md")
+
+
+def raw(n, days_old=1, **extra):
+    return {"id": f"id{n}", "url": f"https://example.com/{n}", "title": f"Post {n}", "kind": "article",
+            "source": "https://example.com/feed", "published": (NOW - timedelta(days=days_old)).isoformat(), **extra}
+
+
+SUMMARY = {"summary": "S", "why_it_matters": "W", "actions": ["A"], "relevance": 2}
+
+
+@unittest.skipUnless(DEPS, "pipeline dependencies not installed")
+class PipelineTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = TemporaryDirectory()
+        self._cwd = os.getcwd()
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
+
+    def test_select_new_skips_known_duplicate_and_old_items(self):
+        undated = raw(5)
+        undated["published"] = ""
+        items = [raw(1), raw(1), raw(2), raw(3, days_old=30), raw(4, days_old=13), undated]
+        chosen = run_weekly.select_new(items, {"id2"}, NOW)
+        self.assertEqual([it["id"] for it in chosen], ["id1", "id4", "id5"])
+
+    def test_health_counts_streaks_and_forgets_removed_sources(self):
+        prev = {"Gone": {"consecutive_failures": 9}, "Feed": {"consecutive_failures": FAIL_AFTER - 1}}
+        bad = [{"name": "Feed", "ok": False, "count": 0, "error": "HTTP 410"}]
+        health = update_health(prev, bad, "t1", {"Feed"})
+        self.assertNotIn("Gone", health)
+        self.assertEqual(health["Feed"]["consecutive_failures"], FAIL_AFTER)
+        self.assertEqual(broken(health), ["Feed"])
+        good = [{"name": "Feed", "ok": True, "count": 4, "error": ""}]
+        health = update_health(health, good, "t2", {"Feed"})
+        self.assertEqual((health["Feed"]["consecutive_failures"], health["Feed"]["last_ok"]), (0, "t2"))
+        self.assertEqual(broken(health), [])
+
+    def test_html_answer_and_http_errors_fail_only_their_source(self):
+        html = MagicMock(status_code=200, content=b"<html><body>Moved</body></html>",
+                         headers={"content-type": "text/html"})
+        gone = MagicMock()
+        gone.raise_for_status.side_effect = requests.HTTPError(response=MagicMock(status_code=410))
+        feed = MagicMock(status_code=200, headers={}, content=b"""<?xml version="1.0"?><rss version="2.0">
+            <channel><title>t</title><item><title>Hi</title><link>https://example.com/a</link>
+            <pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>""")
+        cfg = {"rss": [{"name": n, "type": "rss", "url": f"https://x/{n}"} for n in ("html", "gone", "ok")]}
+        with patch.object(collect_mod.requests, "get", side_effect=[html, gone, feed]):
+            items, reports = collect_mod.collect_all(cfg)
+        self.assertEqual([(r["name"], r["ok"]) for r in reports], [("html", False), ("gone", False), ("ok", True)])
+        self.assertIn("no feed entries", reports[0]["error"])
+        self.assertEqual(reports[1]["error"], "HTTP 410")
+        self.assertEqual([(i["url"], i["published"]) for i in items],
+                         [("https://example.com/a", "2026-12-14T10:00:00+00:00")])
+
+    def run_collect(self, found, summarize=None, store=None):
+        store = {} if store is None else store
+        reports = [{"name": "Feed", "ok": True, "count": len(found), "error": ""}]
+        with patch.object(run_weekly, "collect_all", return_value=(found, reports)), \
+             patch.object(run_weekly, "fetch_article_text", return_value=("text", "h")), \
+             patch.object(run_weekly, "summarize_item", side_effect=summarize or (lambda **kw: dict(SUMMARY))), \
+             patch.dict(os.environ, {"OPENAI_API_KEY": "test"}):
+            added = run_weekly.collect({"rss": []}, store, NOW)
+        return added, store
+
+    def test_collect_stores_summaries_without_article_text_and_retries_failures(self):
+        def summarize(**kw):
+            if kw["url"].endswith("/2"):
+                raise TimeoutError("slow")
+            return dict(SUMMARY)
+
+        added, _ = self.run_collect([raw(1), raw(2)], summarize)
+        self.assertEqual(added, 1)
+        stored = load_items()
+        self.assertEqual(list(stored), ["id1"])  # id2 is retried tomorrow
+        item = stored["id1"]
+        self.assertEqual((item["edition"], item["relevance"], item["first_seen"]), (None, 2, NOW.isoformat()))
+        self.assertNotIn("content_text", item)
+        self.assertTrue(Path("data/sources.json").exists())
+
+    def test_collect_fails_when_every_summary_fails_or_key_is_missing(self):
+        with self.assertRaises(RuntimeError):
+            self.run_collect([raw(1)], lambda **kw: (_ for _ in ()).throw(ValueError("bad json")))
+        reports = [{"name": "Feed", "ok": True, "count": 1, "error": ""}]
+        with patch.object(run_weekly, "collect_all", return_value=([raw(1)], reports)), \
+             patch.dict(os.environ, {"OPENAI_API_KEY": ""}), self.assertRaises(RuntimeError):
+            run_weekly.collect({"rss": []}, {}, NOW)
+
+    def test_build_takes_unassigned_items_and_rebuilds_the_same_week(self):
+        _, store = self.run_collect([raw(1), raw(2)])
+        store["old"] = dict(store["id1"], id="old", url="https://example.com/old", edition="2026-W50")
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch("scripts.build_digest.iso_week_path", return_value=WEEK):
+            run_weekly.build(store)
+            self.assertEqual({k: v["edition"] for k, v in load_items().items()},
+                             {"id1": "2026-W51", "id2": "2026-W51", "old": "2026-W50"})
+            self.run_collect([raw(3)], store=store)
+            run_weekly.build(store)
+        text = WEEK.read_text(encoding="utf-8")
+        self.assertEqual(text.count("### ["), 3)
+        self.assertNotIn("/old)", text)
+
+    def test_build_without_items_writes_nothing(self):
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertIsNone(run_weekly.build({"x": {"id": "x", "edition": "2026-W50"}}))
+        self.assertFalse(WEEK.exists())
+
+    def run_main(self, mode, collect_effect=None):
+        """Run main() with collect/build stubbed; return the stages called, in order."""
+        calls = []
+
+        def fake_collect(*args):
+            calls.append("collect")
+            if collect_effect:
+                collect_effect()
+
+        Path("sources.yaml").write_text("rss: []\n", encoding="utf-8")
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "collect", side_effect=fake_collect), \
+             patch.object(run_weekly, "build", side_effect=lambda items: calls.append("build")):
+            try:
+                run_weekly.main([mode] if mode else [])
+            except RuntimeError as exc:
+                calls.append(f"raised: {exc}")
+        return calls
+
+    def test_auto_builds_only_when_the_week_has_no_edition(self):
+        self.assertEqual(self.run_main(None), ["collect", "build"])
+        WEEK.parent.mkdir(parents=True)
+        WEEK.write_text("# done\n", encoding="utf-8")
+        self.assertEqual(self.run_main("auto"), ["collect"])
+        self.assertEqual(self.run_main("all"), ["collect", "build"])
+        self.assertEqual(self.run_main("collect"), ["collect"])
+        self.assertEqual(self.run_main("build"), ["build"])
+
+    def test_auto_tries_the_build_once_per_week_even_when_it_was_empty(self):
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertTrue(run_weekly.needs_build())
+            self.assertIsNone(run_weekly.build({}))  # quiet Monday: nothing to publish
+            self.assertFalse(run_weekly.needs_build())  # Tuesday's items wait for next week
+        self.assertFalse(WEEK.exists())
+
+    def test_build_still_runs_and_error_surfaces_when_collect_fails(self):
+        def boom():
+            raise RuntimeError("OpenAI down")
+        self.assertEqual(self.run_main("auto", boom), ["collect", "build", "raised: OpenAI down"])
+
+    def test_store_round_trip_is_stable(self):
+        items = {"b": {"id": "b", "first_seen": "2", "actions": ["é"]}, "a": {"id": "a", "first_seen": "1"}}
+        save_items(items)
+        first = Path("data/items.jsonl").read_text(encoding="utf-8")
+        self.assertEqual(first.splitlines()[0][:9], '{"id": "a')
+        save_items(load_items())
+        self.assertEqual(Path("data/items.jsonl").read_text(encoding="utf-8"), first)
+
+    def test_relevance_is_clamped_and_ranks_items(self):
+        self.assertEqual([parse_relevance(v) for v in (5, -1, "2", None, "x")], [3, 0, 2, 1, 1])
+        self.assertGreater(score_item("article", "other", "", 3), score_item("commit", "skills", "", 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

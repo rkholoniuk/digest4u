@@ -64,9 +64,9 @@ def bucket_item(title: str, url: str) -> str:
             return theme
     return "other"
 
-def score_item(kind: str, bucket: str, title: str) -> float:
-    """Assign a score to an item based on its kind, bucket, and title."""
-    base = 1.0
+def score_item(kind: str, bucket: str, title: str, relevance: int | None = None) -> float:
+    """Assign a score from the summarizer's relevance rating, then kind, bucket and title."""
+    base = 1.0 + (relevance or 0)
     if kind == "release":
         base += 1.5
     elif kind == "commit":
@@ -83,7 +83,7 @@ def analyze(items: list[dict[str, Any]]) -> dict[str, Any]:
     for it in items:
         b = bucket_item(it.get("title",""), it.get("url",""))
         it["bucket"] = b
-        it["score"] = score_item(it.get("kind",""), b, it.get("title",""))
+        it["score"] = score_item(it.get("kind",""), b, it.get("title",""), it.get("relevance"))
         buckets[b].append(it)
 
     for b in buckets:

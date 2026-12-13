@@ -1,20 +1,35 @@
-name: Weekly Digest
+name: Digest pipeline
 
+# One run a day: collect and summarize new items, and on the first run of each
+# ISO week (normally Monday) also build that week's edition. A missed Monday is
+# made up by the next run, and there is no second schedule to collide with.
 on:
   schedule:
-    - cron: "0 7 * * 1" # Mondays 07:00 UTC
-  workflow_dispatch: {}
+    - cron: "0 6 * * *" # daily 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto = collect, build the edition if this week has none; collect = gather only; all = collect and rebuild this week's edition"
+        type: choice
+        options: [auto, collect, all]
+        default: auto
 
 permissions:
   contents: write
 
+concurrency:
+  group: digest-pipeline
+  cancel-in-progress: false
+
 jobs:
-  run-weekly:
+  run:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          # A queued scheduled run would otherwise check out the commit from when it was created.
+          ref: main
           fetch-depth: 0
 
       - name: Set up Python
@@ -27,21 +42,34 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run weekly digest
+      - name: Run tests
+        run: python -m unittest discover -s tests
+
+      - name: Run pipeline
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
-        run: |
-          python scripts/run_weekly.py
+          GITHUB_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'auto' }}
+        run: python scripts/run_weekly.py "$MODE"
 
+      # Commit even when a step above failed, so summaries already paid for are kept.
       - name: Commit and push if changed
+        if: ${{ !cancelled() }}
         run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add digest data/state.json items.sqlite .gitignore
-            git commit -m "Weekly digest"
-            git push
-          else
+          git add digest data
+          if git diff --cached --quiet; then
             echo "No changes to commit."
+            exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git diff --cached --name-only -- digest)" ]; then msg="Weekly digest"; else msg="Daily collect"; fi
+          git commit -m "$msg"
+          git pull --rebase
+          git push
+
+      # Fails the run (and GitHub notifies you) when a source has failed 3 runs in a row.
+      # The Pages workflow still publishes after a failed run, so this never blocks the site.
+      - name: Check source health
+        run: python -m scripts.health

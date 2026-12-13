@@ -1,107 +1,162 @@
-"""Main script to run the weekly digest process: collect, analyze, enrich, and build the digest."""
+"""Run the digest pipeline.
+
+    python scripts/run_weekly.py           # auto (the daily job): collect, then build this
+                                           # week's edition if it does not exist yet
+    python scripts/run_weekly.py collect   # collect and summarize only
+    python scripts/run_weekly.py build     # (re)build this week's edition from stored items
+    python scripts/run_weekly.py all       # collect, then (re)build
+
+Collecting daily matters because busy feeds only list their latest posts: a
+weekly fetch of the Google Blog saw about 1.4 days of a 7-day week. Building
+from "auto" means a missed or failed Monday run is made up by the next day's run.
+"""
 from __future__ import annotations
 
-import json
+import argparse
+import os
+import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from datetime import datetime, timezone
 
 import yaml
+from dateutil import parser as dateparser
 
 if __package__ in (None, ""):
-    import sys
-
     # Allow running as `python scripts/run_weekly.py` by fixing sys.path/package.
     sys.path.append(str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
-from .db import connect, upsert_item, get_item
+from .analyze import analyze, bucket_item
+from .build_digest import build_digest, iso_week_path
 from .collect import collect_all
-from .analyze import analyze
 from .fetch_text import fetch_article_text
+from .health import update_health
+from .store import load_items, load_pipeline, load_sources, save_items, save_pipeline, save_sources
 from .summarize_openai import summarize_item
-from .build_digest import build_digest
-from .utils import now_iso, sha256
 
-STATE_PATH = Path("data/state.json")
+# A post we have never seen is only new if it is recent. This stops a newly
+# added or moved feed from pulling its whole back catalogue into one edition.
+MAX_AGE_DAYS = 14
 
-def load_state() -> dict[str, Any]:
-    if STATE_PATH.exists():
-        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
-    return {"seen": {}, "last_run": None}
 
-def save_state(state: dict[str, Any]) -> None:
-    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+def parse_time(value: str) -> datetime | None:
+    try:
+        parsed = dateparser.parse(value)
+    except (ValueError, OverflowError, TypeError):
+        return None
+    if parsed and parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
 
-def main():
-    cfg = yaml.safe_load(Path("sources.yaml").read_text(encoding="utf-8"))
-    state = load_state()
-    seen = state.setdefault("seen", {})
 
-    conn = connect()
+def is_recent(item: dict[str, Any], now: datetime) -> bool:
+    published = parse_time(item.get("published") or "")
+    return published is None or published >= now - timedelta(days=MAX_AGE_DAYS)
 
-    raw_items = collect_all(cfg)
 
-    new_items: list[dict[str, Any]] = []
-    for it in raw_items:
-        iid = it["id"]
-        if iid in seen:
+def select_new(raw: list[dict[str, Any]], known: set[str], now: datetime) -> list[dict[str, Any]]:
+    """Unseen, recent items, each id once."""
+    out, seen = [], set(known)
+    for it in raw:
+        if it["id"] in seen or not is_recent(it, now):
             continue
-        seen[iid] = {"url": it["url"], "first_seen": now_iso()}
-        it["fetched_at"] = now_iso()
-        new_items.append(it)
+        seen.add(it["id"])
+        out.append(it)
+    return out
 
-    if not new_items:
-        print("No new items found.")
-        state["last_run"] = now_iso()
-        save_state(state)
-        return
 
-    analysis = analyze(new_items)
+def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime) -> int:
+    """Collect and summarize new items into `items`. Returns how many were added."""
+    stamp = now.isoformat()
+    raw, reports = collect_all(cfg)
+    configured = {r["name"] for r in reports}
+    save_sources(update_health(load_sources(), reports, stamp, configured))
+    for rep in reports:
+        state = f"{rep['count']} items" if rep["ok"] else f"FAILED: {rep['error']}"
+        print(f"  {rep['name']}: {state}")
 
-    # Enrich: fetch text + summarize (cached in sqlite)
-    for it in analysis["items"]:
-        existing = get_item(conn, it["id"])
-        if existing and existing.get("summary"):
-            # already summarized/cached
-            it.update({
-                "summary": existing.get("summary"),
-                "why_it_matters": existing.get("why_it_matters"),
-                "actions": json.loads(existing.get("actions") or "[]") if isinstance(existing.get("actions"), str) else (existing.get("actions") or []),
-            })
-            continue
+    new_items = select_new(raw, set(items), now)
+    print(f"{len(new_items)} new items to summarize.")
+    if new_items and not os.getenv("OPENAI_API_KEY", "").strip():
+        raise RuntimeError("OPENAI_API_KEY is not set; new items cannot be summarized.")
+    added = failed = 0
+    try:
+        for it in new_items:
+            text = fetch_article_text(it["url"])[0] if it.get("kind") == "article" else ""
+            try:
+                data = summarize_item(title=it.get("title", ""), url=it["url"], kind=it.get("kind", "article"),
+                                      published=it.get("published", ""), text=text)
+            except Exception as exc:  # leave it unstored so tomorrow's run retries it
+                failed += 1
+                print(f"::warning title=Summary failed::{it['url']}: {type(exc).__name__}: {exc}"[:500])
+                continue
+            items[it["id"]] = {
+                **it,
+                "first_seen": stamp,
+                "bucket": bucket_item(it.get("title", ""), it["url"]),
+                "relevance": data["relevance"],
+                "summary": data.get("summary", ""),
+                "why_it_matters": data.get("why_it_matters", ""),
+                "actions": data.get("actions", []),
+                "edition": None,
+            }
+            added += 1
+    finally:
+        save_items(items)  # keep what was summarized even if a later item crashes the run
+    if failed and not added:
+        raise RuntimeError(f"All {failed} summaries failed; see the warnings above.")
+    return added
 
-        # Try to fetch article text (best effort)
-        text, content_hash = ("", "")
-        if it.get("kind") == "article":
-            text, content_hash = fetch_article_text(it["url"])
-        it["content_text"] = text
-        it["content_hash"] = content_hash
 
-        # Summarize with OpenAI (required)
-        data = summarize_item(
-            title=it.get("title",""),
-            url=it.get("url",""),
-            kind=it.get("kind","article"),
-            published=it.get("published",""),
-            text=text,
-        )
-        it["summary"] = data.get("summary","")
-        it["why_it_matters"] = data.get("why_it_matters","")
-        it["actions"] = data.get("actions", [])
+def build(items: dict[str, dict[str, Any]]) -> Path | None:
+    """Put every item not yet in an edition into this week's edition and write it.
 
-        # Persist
-        db_row = dict(it)
-        db_row["actions"] = json.dumps(it.get("actions") or [])
-        upsert_item(conn, db_row)
+    Re-running in the same week rebuilds the edition with anything collected since.
+    """
+    edition = iso_week_path().stem
+    selected = [it for it in items.values() if it.get("edition") in (None, edition)]
+    if not selected:
+        print(f"No items for {edition}.")
+        mark_built(edition)
+        return None
+    for it in selected:
+        it["edition"] = edition
+    analysis = analyze(selected)
+    path = build_digest(analysis["items"], analysis["buckets"])
+    save_items(items)
+    mark_built(edition)
+    print(f"Digest updated: {path.as_posix()} ({len(selected)} items)")
+    return path
 
-    # Build digest
-    digest_path = build_digest(analysis["items"], analysis["buckets"])
 
-    state["last_run"] = now_iso()
-    save_state(state)
-    print(f"Digest updated: {digest_path.as_posix()}")
+def mark_built(edition: str) -> None:
+    """Record a finished build, even an empty one, so a quiet Monday does not turn
+    Tuesday's few items into the edition. A build that crashes is retried next run."""
+    save_pipeline({**load_pipeline(), "last_build_week": edition})
+
+
+def needs_build() -> bool:
+    """True on the first run of an ISO week that has no edition yet."""
+    week = iso_week_path()
+    return not week.exists() and load_pipeline().get("last_build_week") != week.stem
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", nargs="?", choices=("auto", "collect", "build", "all"), default="auto")
+    mode = ap.parse_args(argv).mode
+
+    items = load_items()
+    try:
+        if mode != "build":
+            cfg = yaml.safe_load(Path("sources.yaml").read_text(encoding="utf-8"))
+            collect(cfg, items, datetime.now(timezone.utc))
+    finally:
+        # Build even if collecting failed: the week's items were already summarized on earlier days.
+        if mode in ("build", "all") or (mode == "auto" and needs_build()):
+            build(items)
+
 
 if __name__ == "__main__":
     main()

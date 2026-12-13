@@ -1,24 +1,36 @@
 """Summarize items using OpenAI's API."""
 from __future__ import annotations
 
+import json
 import os
 from typing import Any, Optional
 from openai import OpenAI
 from .utils import clamp, clean_ws
 
-SYSTEM_INSTRUCTIONS = """You are a research analyst writing concise weekly digests.
-Write in crisp bullet-friendly English. Avoid fluff.
-If the input text is empty or too short, summarize from title + URL context only.
+SYSTEM_INSTRUCTIONS = """You are a research analyst writing a weekly digest for engineers who build AI agents.
+Be concrete and specific: name the product, model, version, number or date. No hype, no filler.
+Report only what the item says. If the extracted text is empty or short, work from the title
+and URL and say less rather than guessing.
 """
 
-USER_TEMPLATE = """Summarize the item below for a weekly technical digest about agent marketplaces, ERC-8004, reputation scoring, secure agent execution, and trading/data agents.
+FOCUS = ("agent marketplaces and discovery, ERC-8004, reputation scoring, secure agent execution, "
+         "agent payments, and trading/data agents")
+
+USER_TEMPLATE = """Summarize the item below for the digest.
+
+Readers care most about: {focus}. Use this only to rate relevance. Do not mention these
+topics unless the item is actually about them.
 
 Return exactly this JSON (no markdown):
 {{
-  "summary": "2-3 sentences max",
-  "why_it_matters": "1-2 sentences",
-  "actions": ["0-3 concrete follow-ups, short imperative verbs"]
+  "summary": "1-2 sentences: what happened or what was released, with specifics",
+  "why_it_matters": "1 sentence: who this affects and what changes for them. Empty string if nothing concrete.",
+  "actions": ["0-2 concrete follow-ups for an agent builder, imperative verbs. Empty list if none."],
+  "relevance": 0
 }}
+
+relevance is an integer: 3 = directly about the focus topics, 2 = useful to agent builders,
+1 = general AI or cloud news, 0 = unrelated.
 
 Item:
 Title: {title}
@@ -52,6 +64,7 @@ def summarize_item(
     client = OpenAI(api_key=api_key)
 
     prompt = USER_TEMPLATE.format(
+        focus=FOCUS,
         title=clamp(clean_ws(title), 220),
         url=url,
         kind=kind,
@@ -75,12 +88,20 @@ def summarize_item(
         # Fallback: best-effort in case SDK changes
         raw = str(resp)
 
-    import json
     data = json.loads(raw)
     data["summary"] = clean_ws(data.get("summary",""))
     data["why_it_matters"] = clean_ws(data.get("why_it_matters",""))
     actions = data.get("actions", [])
     if not isinstance(actions, list):
         actions = []
-    data["actions"] = [clean_ws(str(a)) for a in actions][:3]
+    data["actions"] = [clean_ws(str(a)) for a in actions if clean_ws(str(a))][:3]
+    data["relevance"] = parse_relevance(data.get("relevance"))
     return data
+
+
+def parse_relevance(value: Any) -> int:
+    """Clamp the model's rating to 0-3; anything unreadable counts as 1 (general news)."""
+    try:
+        return max(0, min(3, int(value)))
+    except (TypeError, ValueError):
+        return 1
