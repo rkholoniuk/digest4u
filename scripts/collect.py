@@ -1,61 +1,69 @@
-"""
-Collect items from various sources like RSS feeds and GitHub repositories.
-"""
+"""Collect items from RSS/Atom feeds and GitHub, reporting the health of every source."""
 from __future__ import annotations
 
+import calendar
 import os
-import requests
+from datetime import datetime, timezone
+from typing import Any, Callable
+
 import feedparser
-from typing import Any
-from .utils import sha256, clean_ws
+import requests
+
+from .utils import clean_ws, sha256
+
+USER_AGENT = "digest4u-collector/1.0"
+TIMEOUT = 30
+
+
+class SourceError(Exception):
+    """A source answered, but not with anything we can use."""
+
+
+def _iso(struct) -> str:
+    if not struct:
+        return ""
+    return datetime.fromtimestamp(calendar.timegm(struct), timezone.utc).isoformat()
+
 
 def collect_rss(url: str) -> list[dict[str, Any]]:
-    """
-    collect_rss fetches and parses an RSS feed, returning a list of items with their metadata.
-    
-    :param url: Description
-    :type url: str
-    :return: Description
-    :rtype: list[dict[str, Any]]
-    """
-    feed = feedparser.parse(url)
+    r = requests.get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+    r.raise_for_status()
+    feed = feedparser.parse(r.content)
+    entries = getattr(feed, "entries", None) or []
+    if not entries:
+        # A moved feed often answers 200 with an HTML page that parses to nothing.
+        kind = r.headers.get("content-type", "unknown content type")
+        raise SourceError(f"no feed entries ({kind})")
     items: list[dict[str, Any]] = []
-    for e in getattr(feed, "entries", []) or []:
-        link = getattr(e, "link", None)
+    for e in entries:
+        link = e.get("link")
         if not link:
             continue
-        title = clean_ws(getattr(e, "title", "") or "")
-        published = getattr(e, "published", "") or getattr(e, "updated", "") or ""
         items.append({
             "id": sha256(link),
             "source": url,
-            "title": title,
+            "title": clean_ws(e.get("title") or ""),
             "url": link,
-            "published": published,
+            "published": _iso(e.get("published_parsed") or e.get("updated_parsed"))
+                         or e.get("published") or e.get("updated") or "",
             "kind": "article",
         })
     return items
 
-def _gh_headers() -> dict[str, str]:
+
+def _gh_get(path: str, **params: Any) -> Any:
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT}
     token = os.getenv("GITHUB_TOKEN", "")
-    headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return headers
+    r = requests.get(f"https://api.github.com{path}", params=params, headers=headers, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
 
 def github_releases(repo: str) -> list[dict[str, Any]]:
-    """
-    check_github_releases fetches the latest releases from a GitHub repository and returns them as a list of items with their metadata.
-    
-    :param repo: Description
-    :type repo: str
-    :return: Description
-    :rtype: list[dict[str, Any]]
-    """
-    r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=_gh_headers(), timeout=30)
-    r.raise_for_status()
     out: list[dict[str, Any]] = []
-    for rel in r.json()[:30]:
+    for rel in _gh_get(f"/repos/{repo}/releases", per_page=30):
         url = rel.get("html_url")
         if not url:
             continue
@@ -69,26 +77,10 @@ def github_releases(repo: str) -> list[dict[str, Any]]:
         })
     return out
 
+
 def github_commits(repo: str, branch: str = "main") -> list[dict[str, Any]]:
-    """
-    github_commits fetches the latest commits from a GitHub repository and returns them as a list of items with their metadata.
-    
-    :param repo: Description
-    :type repo: str
-    :param branch: Description
-    :type branch: str
-    :return: Description
-    :rtype: list[dict[str, Any]]
-    """
-    r = requests.get(
-        f"https://api.github.com/repos/{repo}/commits",
-        params={"sha": branch, "per_page": 30},
-        headers=_gh_headers(),
-        timeout=30,
-    )
-    r.raise_for_status()
     out: list[dict[str, Any]] = []
-    for c in r.json():
+    for c in _gh_get(f"/repos/{repo}/commits", sha=branch, per_page=30):
         url = c.get("html_url")
         if not url:
             continue
@@ -103,22 +95,35 @@ def github_commits(repo: str, branch: str = "main") -> list[dict[str, Any]]:
         })
     return out
 
-def collect_all(cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    collect_all iterates over the configured sources (RSS feeds, GitHub releases, GitHub commits) and collects items from all of them, returning a combined list of items with their metadata.
-    :param cfg: Description
-    :type cfg: dict[str, Any]
-    :return: Description
-    :rtype: list[dict[str, Any]]
-    """
 
-    out: list[dict[str, Any]] = []
-    for s in cfg.get("rss", []) or []:
-        t = s.get("type")
-        if t == "rss":
-            out.extend(collect_rss(s["url"]))
-        elif t == "github_releases":
-            out.extend(github_releases(s["repo"]))
-        elif t == "github_commits":
-            out.extend(github_commits(s["repo"], s.get("branch", "main")))
-    return out
+def _collector(source: dict[str, Any]) -> Callable[[], list[dict[str, Any]]]:
+    t = source.get("type")
+    if t == "rss":
+        return lambda: collect_rss(source["url"])
+    if t == "github_releases":
+        return lambda: github_releases(source["repo"])
+    if t == "github_commits":
+        return lambda: github_commits(source["repo"], source.get("branch", "main"))
+    raise SourceError(f"unknown source type: {t!r}")
+
+
+def _describe(exc: Exception) -> str:
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code}"
+    return f"{type(exc).__name__}: {exc}"[:300]
+
+
+def collect_all(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (items, reports). One failing source never stops the others."""
+    items: list[dict[str, Any]] = []
+    reports: list[dict[str, Any]] = []
+    for source in cfg.get("rss", []) or []:
+        name = source.get("name") or source.get("url") or source.get("repo") or "unnamed"
+        try:
+            found = _collector(source)()
+        except Exception as exc:  # report every failure and keep collecting
+            reports.append({"name": name, "ok": False, "count": 0, "error": _describe(exc)})
+            continue
+        reports.append({"name": name, "ok": True, "count": len(found), "error": ""})
+        items.extend(found)
+    return items, reports

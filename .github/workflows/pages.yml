@@ -9,7 +9,8 @@ on:
       - 'scripts/build_site.py'
       - '.github/workflows/pages.yml'
   workflow_run:
-    workflows: ["Weekly Digest"]
+    # A failed run may still have pushed an edition (e.g. only the source health check failed).
+    workflows: ["Digest pipeline"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -23,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

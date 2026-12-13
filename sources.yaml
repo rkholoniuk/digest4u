@@ -12,21 +12,14 @@ rss:
     repo: "BankrBot/openclaw-skills"
     branch: "main"
 
-  - name: "OpenAI: Responses API blog"
+  # Moved from /index/rss.xml, which returned 404 in Dec 2026. Only recent posts count (MAX_AGE_DAYS).
+  - name: "OpenAI News"
     type: "rss"
-    url: "https://openai.com/index/rss.xml"
-
-  - name: "Microsoft AI Blog"
-    type: "rss"
-    url: "https://blogs.microsoft.com/ai?feed=rss2"
+    url: "https://openai.com/news/rss.xml"
 
   - name: "Microsoft Research Blog"
     type: "rss"
     url: "https://www.microsoft.com/en-us/research/feed/"
-
-  - name: "Microsoft Research: Biomedical ML"
-    type: "rss"
-    url: "https://www.microsoft.com/en-us/research/theme/biomedical-ml/feed/"
 
   - name: "Google Blog"
     type: "rss"
