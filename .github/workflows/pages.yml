@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'digest/**'
+      - 'data/items.jsonl'
       - 'web/**'
       - 'scripts/build_site.py'
       - '.github/workflows/pages.yml'

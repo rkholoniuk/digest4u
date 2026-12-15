@@ -6,7 +6,7 @@ A small, production-friendly pipeline that:
 3) fetches article text (used for the summary, never stored),
 4) summarizes each item once with OpenAI (Responses API), with a 0-3 relevance rating,
 5) builds the week's Markdown edition on the first run of each ISO week (normally Monday),
-   from everything collected since the last edition,
+   from everything collected before that Monday (00:00 UTC) since the last edition,
 6) commits updates automatically via GitHub Actions.
 
 Collecting daily matters: busy feeds list only their latest posts. In December 2026
@@ -30,7 +30,9 @@ python scripts/run_weekly.py all       # collect, then rebuild this week's editi
 ```
 
 Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition takes every stored item
-not yet in an edition; building again in the same week adds anything collected since.
+not yet in an edition that was collected before its Monday (00:00 UTC), so the issue
+published on Monday holds the previous Monday–Sunday; items from Monday itself wait
+for the next edition. Building again in the same week adds any earlier item it missed.
 
 ## Data
 
@@ -82,9 +84,38 @@ python3 scripts/build_site.py
 python3 -m http.server 8000 --directory _site
 ```
 
-Open <http://localhost:8000/>. The homepage shows the newest edition. Each
-week has a permanent link in the archive. Fonts and cover art ship with the
-site. Building it requires only the Python standard library.
+Open <http://localhost:8000/>. Pages:
+
+- **Latest issue** (homepage) and a permanent page per week in the archive.
+  An issue is published on the Monday of its ISO week and holds the stories
+  collected the Monday–Sunday before (UTC); the masthead and the archive show both dates.
+  Issues built by this version open with **The week in 60 seconds**: 3–5
+  points written from the issue's top stories when the issue is built. Then
+  come **Must read** (the three highest-ranked stories rated relevant, as
+  cards; "Top story" when none is), the other relevant stories as a linked
+  headline and one sentence (by topic when a topic has several, otherwise
+  together under **Also worth reading**), **In brief** (one line each) and
+  **Shipped**, a table of GitHub releases and commits. Issues from before W51
+  keep their original layout.
+- **This week** (`live.html`): everything collected for the next issue,
+  grouped by UTC day and rebuilt after every daily run. The page is built with
+  absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
+  day and "Updated …" for the reader's own date and time zone, and says when the
+  morning update has not run for more than 36 hours. Stories that arrived after
+  the version of the page a reader last saw are marked New (remembered in that
+  browser's localStorage only). Stories from before Monday that are still
+  waiting for the issue published this Monday are listed apart, under their
+  own heading.
+- **Archive**.
+
+Stories are ranked by the summarizer's 0–3 relevance rating, then score, then
+time collected. The tier rules and per-topic limits are in `assign_tiers` in
+`scripts/analyze.py`; stories over a topic's limits are left out of the issue.
+Rebuilding a week (`run_weekly.py all`) writes a new brief; if writing it
+fails, the issue is published without one.
+
+Fonts and cover art ship with the site. Building it requires only the Python
+standard library.
 
 For GitHub Pages, select **Settings → Pages → Build and deployment → Source →
 GitHub Actions**. Once the changes are on `main`, the **Digest website**
