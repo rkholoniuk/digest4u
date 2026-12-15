@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto = collect, build the edition if this week has none; collect = gather only; all = collect and rebuild this week's edition"
+        description: "auto = collect, build the edition if this week has none; collect = gather only; build = rebuild this week's edition from stored items, no collecting; all = collect and rebuild this week's edition"
         type: choice
-        options: [auto, collect, all]
+        options: [auto, collect, build, all]
         default: auto
 
 permissions:

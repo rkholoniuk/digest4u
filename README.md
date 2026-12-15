@@ -26,6 +26,7 @@ export OPENAI_MODEL="gpt-4o-mini"
 
 python scripts/run_weekly.py           # collect; build this week's edition if it has none
 python scripts/run_weekly.py collect   # gather and summarize new items only
+python scripts/run_weekly.py build     # rebuild this week's edition from stored items
 python scripts/run_weekly.py all       # collect, then rebuild this week's edition
 ```
 
@@ -53,7 +54,8 @@ Add these repo secrets:
 The **Digest pipeline** workflow runs daily at 06:00 UTC. The first run of each
 ISO week also builds that week's edition, so if Monday's run fails, Tuesday's
 makes up for it. Run it by hand from Actions → "Digest pipeline" → Run workflow:
-`auto` (the default), `collect`, or `all` to rebuild this week's edition.
+`auto` (the default), `collect`, `build` to rebuild this week's edition from
+stored items without collecting, or `all` to collect and then rebuild.
 
 If a source fails three runs in a row (three days on the daily schedule), the
 run fails with an error naming the source, so GitHub notifies you. The site is
@@ -111,7 +113,7 @@ Open <http://localhost:8000/>. Pages:
 Stories are ranked by the summarizer's 0–3 relevance rating, then score, then
 time collected. The tier rules and per-topic limits are in `assign_tiers` in
 `scripts/analyze.py`; stories over a topic's limits are left out of the issue.
-Rebuilding a week (`run_weekly.py all`) writes a new brief; if writing it
+Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief; if writing it
 fails, the issue is published without one.
 
 Fonts and cover art ship with the site. Building it requires only the Python
