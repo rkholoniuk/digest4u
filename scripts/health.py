@@ -1,7 +1,7 @@
 """Track source health across runs and fail loudly when a source stays broken.
 
 Run `python -m scripts.health` after a collect to exit non-zero when any source
-has failed FAIL_AFTER runs in a row (three days with the daily schedule).
+has failed FAIL_AFTER runs in a row (about three days with two runs a day).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 
 from .store import load_sources
 
-FAIL_AFTER = 3
+FAIL_AFTER = 6
 
 
 def update_health(previous: dict[str, dict[str, Any]], reports: list[dict[str, Any]],
