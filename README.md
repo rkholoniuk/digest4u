@@ -48,12 +48,14 @@ Add these repo secrets:
 - `OPENAI_API_KEY` (required)
 - `GITHUB_TOKEN` is provided automatically by GitHub Actions
 
-The **Digest pipeline** workflow runs daily at 06:00 UTC. The first run of each
-ISO week also builds that week's edition, so if Monday's run fails, Tuesday's
-makes up for it. Run it by hand from Actions → "Digest pipeline" → Run workflow:
-`auto` (the default), `collect`, or `all` to rebuild this week's edition.
+The **Digest pipeline** workflow is scheduled twice a day, at 05:23 and 11:47 UTC.
+GitHub often starts scheduled runs hours late and sometimes skips them, so the
+second run is a backup; when both run, the later one only collects. The first
+run of each ISO week also builds that week's edition, so if Monday's runs fail,
+Tuesday's makes up for it. Run it by hand from Actions → "Digest pipeline" → Run
+workflow: `auto` (the default), `collect`, or `all` to rebuild this week's edition.
 
-If a source fails three runs in a row (three days on the daily schedule), the
+If a source fails six runs in a row (about three days at two runs a day), the
 run fails with an error naming the source, so GitHub notifies you. The site is
 still published. Fix or remove the source in `sources.yaml`.
 
