@@ -1,58 +1,58 @@
 {
   "AWS Machine Learning Blog": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 20,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "AWS News Blog": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 20,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "ERC-8004 contracts releases": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 0,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "Google Blog": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 20,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "Medium @gwrx2005": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 10,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "Microsoft Research Blog": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 10,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "OpenAI News": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
-    "last_count": 1473,
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
+    "last_count": 1474,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   },
   "OpenClaw skills commits": {
     "consecutive_failures": 0,
-    "last_checked": "2026-12-17T11:59:19.496484+00:00",
+    "last_checked": "2026-12-18T11:41:42.047252+00:00",
     "last_count": 30,
     "last_error": "",
-    "last_ok": "2026-12-17T11:59:19.496484+00:00"
+    "last_ok": "2026-12-18T11:41:42.047252+00:00"
   }
 }
