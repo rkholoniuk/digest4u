@@ -1,11 +1,34 @@
 """
 Build a weekly digest markdown file from analyzed items.
+
+Format (read back by scripts.build_site.parse_stories):
+
+    # Weekly Agent Digest — 2026-W51
+    **Scorecard:** ...
+    ## Brief                       optional, the 60-second brief
+    - One bullet per point
+    ## SECURITY                    one section per topic
+    ### [Title](url)
+    - **Tier:** must               must | worth | brief | shipped (absent in editions before W51)
+    - **Rank:** 1                  position in the whole edition, 1 = most important
+    - **Kind:** release            only for GitHub releases and commits
+    - **Seen:** 2026-12-14T06:00:00+00:00
+    - **Summary:** ...
+    - **Why it matters:** ...
+    - **Follow-ups:**
+      - ...
 """
 from __future__ import annotations
 
-from pathlib import Path
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from pathlib import Path
+from typing import Any
+
+from .analyze import assign_tiers
+
+TOPIC_ORDER = ["erc8004", "market", "skills", "payments", "security", "trading",
+               "research", "products", "cloud", "company news", "other"]
+
 
 def iso_week_path(now: datetime | None = None) -> Path:
     """Return a Path for the current ISO week, e.g. digest/2024/2024-W24.md"""
@@ -13,48 +36,54 @@ def iso_week_path(now: datetime | None = None) -> Path:
     year, week, _ = now.isocalendar()
     return Path(f"digest/{year}/{year}-W{week:02d}.md")
 
+
 def md_escape(s: str) -> str:
-    """Escape markdown special characters in a string."""
+    """Keep a value on one Markdown line."""
     return (s or "").replace("\n", " ").strip()
 
-def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]]) -> Path:
-    """Build a markdown digest file from items and their assigned buckets."""
+
+def story_lines(it: dict[str, Any]) -> list[str]:
+    title = md_escape(it.get("title", "(untitled)"))
+    lines = [f"### [{title}]({it.get('url', '')})"]
+    if it.get("tier"):
+        lines.append(f"- **Tier:** {it['tier']}")
+        lines.append(f"- **Rank:** {it['rank']}")
+    if it.get("kind") in ("release", "commit"):
+        lines.append(f"- **Kind:** {it['kind']}")
+    if it.get("first_seen"):
+        lines.append(f"- **Seen:** {it['first_seen']}")
+    for label, key in (("Summary", "summary"), ("Why it matters", "why_it_matters")):
+        if md_escape(it.get(key, "")):
+            lines.append(f"- **{label}:** {md_escape(it[key])}")
+    actions = [md_escape(str(a)) for a in (it.get("actions") or [])[:3] if md_escape(str(a))]
+    if actions and it.get("tier") not in ("brief", "shipped"):
+        lines.append("- **Follow-ups:**")
+        lines.extend(f"  - {a}" for a in actions)
+    return lines
+
+
+def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
+                 brief: list[str] | None = None) -> Path:
+    """Write this week's edition and point digest/README.md at it."""
     p = iso_week_path()
     p.parent.mkdir(parents=True, exist_ok=True)
 
-    total = len(items)
-    included = sum(min(len(v), 8) for v in buckets.values())
+    published = assign_tiers(items)
+    topics = [t for t in TOPIC_ORDER if t in buckets] + sorted(set(buckets) - set(TOPIC_ORDER))
 
-    lines: list[str] = []
-    lines.append(f"# Weekly Agent Digest — {p.stem}")
-    lines.append("")
-    lines.append(f"**Scorecard:** New items: {total} | Included: {included} | Clusters: {len(buckets)}")
-    lines.append("")
-
-    order = ["erc8004", "market", "skills", "payments", "security", "trading",
-             "research", "products", "cloud", "company news", "other"]
-    for theme in order:
-        lst = buckets.get(theme) or []
-        if not lst:
+    lines = [f"# Weekly Agent Digest — {p.stem}", "",
+             f"**Scorecard:** New items: {len(items)} | Included: {len(published)} | Clusters: {len(buckets)}", ""]
+    points = [md_escape(b) for b in (brief or []) if md_escape(b)]
+    if points:
+        lines += ["## Brief", ""] + [f"- {b}" for b in points] + [""]
+    for theme in topics:
+        members = {id(it) for it in buckets[theme]}
+        group = [it for it in published if id(it) in members]
+        if not group:
             continue
-        lines.append(f"## {theme.upper()}")
-        lines.append("")
-        for it in lst[:8]:
-            title = md_escape(it.get("title","(untitled)"))
-            url = it.get("url","")
-            summary = md_escape(it.get("summary",""))
-            why = md_escape(it.get("why_it_matters",""))
-            actions = it.get("actions") or []
-            lines.append(f"### [{title}]({url})")
-            if summary:
-                lines.append(f"- **Summary:** {summary}")
-            if why:
-                lines.append(f"- **Why it matters:** {why}")
-            if actions:
-                lines.append(f"- **Follow-ups:**")
-                for a in actions[:3]:
-                    lines.append(f"  - {md_escape(str(a))}")
-            lines.append("")
+        lines += [f"## {theme.upper()}", ""]
+        for it in group:
+            lines += story_lines(it) + [""]
         lines.append("")
 
     p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")

@@ -15,7 +15,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,13 +27,13 @@ if __package__ in (None, ""):
     sys.path.append(str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
-from .analyze import analyze, bucket_item
+from .analyze import analyze, assign_tiers, bucket_item
 from .build_digest import build_digest, iso_week_path
 from .collect import collect_all
 from .fetch_text import fetch_article_text
 from .health import update_health
 from .store import load_items, load_pipeline, load_sources, save_items, save_pipeline, save_sources
-from .summarize_openai import summarize_item
+from .summarize_openai import summarize_item, write_brief
 
 # A post we have never seen is only new if it is recent. This stops a newly
 # added or moved feed from pulling its whole back catalogue into one edition.
@@ -110,12 +110,18 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
 
 
 def build(items: dict[str, dict[str, Any]]) -> Path | None:
-    """Put every item not yet in an edition into this week's edition and write it.
+    """Put every item collected before this Monday (00:00 UTC) and not yet in an edition
+    into this week's edition, and write it.
 
-    Re-running in the same week rebuilds the edition with anything collected since.
+    An edition published on Monday holds the previous Monday–Sunday, as the site says.
+    Items collected on Monday itself, including by the run that builds, wait for the
+    next edition. Re-running in the same week rebuilds the edition with any of those
+    earlier items it missed.
     """
     edition = iso_week_path().stem
-    selected = [it for it in items.values() if it.get("edition") in (None, edition)]
+    cutoff = date.fromisocalendar(int(edition[:4]), int(edition[-2:]), 1).isoformat()
+    selected = [it for it in items.values() if it.get("edition") == edition
+                or (it.get("edition") is None and (it.get("first_seen") or "")[:10] < cutoff)]
     if not selected:
         print(f"No items for {edition}.")
         mark_built(edition)
@@ -123,11 +129,29 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     for it in selected:
         it["edition"] = edition
     analysis = analyze(selected)
-    path = build_digest(analysis["items"], analysis["buckets"])
+    path = build_digest(analysis["items"], analysis["buckets"], brief_for(analysis["items"]))
     save_items(items)
     mark_built(edition)
     print(f"Digest updated: {path.as_posix()} ({len(selected)} items)")
     return path
+
+
+BRIEF_STORIES = 12
+
+
+def brief_for(items: list[dict[str, Any]]) -> list[str] | None:
+    """The 60-second brief, written from the edition's top stories. None if it fails:
+    an edition without a brief is better than no edition."""
+    published = assign_tiers(items)
+    top = [it for it in published if it["tier"] in ("must", "worth")][:BRIEF_STORIES]
+    if not top:
+        return None
+    shipped = sum(1 for it in published if it["tier"] == "shipped")
+    try:
+        return write_brief(top, shipped)
+    except Exception as exc:
+        print(f"::warning title=Brief failed::{type(exc).__name__}: {exc}"[:500])
+        return None
 
 
 def mark_built(edition: str) -> None:

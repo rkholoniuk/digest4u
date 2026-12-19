@@ -1,0 +1,223 @@
+"""Importance tiers, the 60-second brief, This week, and the pages that show them (stdlib only)."""
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts.analyze import MUST_READ, WORTH_PER_TOPIC, assign_tiers
+from scripts.build_digest import build_digest
+from scripts.build_site import build_site, covered, first_sentence, parse_edition
+
+NOW = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)  # a Thursday
+
+
+def item(n, relevance=2, kind="article", bucket="security", score=None, **extra):
+    return {"id": f"i{n}", "title": f"Story {n}", "url": f"https://example.com/{n}", "kind": kind,
+            "bucket": bucket, "relevance": relevance, "score": n if score is None else score,
+            "summary": f"Summary {n}", "first_seen": f"2026-12-1{n % 7}T06:00:00+00:00", **extra}
+
+
+class TierTest(unittest.TestCase):
+    def tiers(self, items):
+        assign_tiers(items)
+        return {it["id"]: it["tier"] for it in items}
+
+    def test_rules(self):
+        items = [item(9, 3), item(8, 2), item(7, 3), item(6, 2), item(5, 1), item(4, 0),
+                 item(3, None), item(2, 3, kind="release"), item(1, 1, kind="commit")]
+        tiers = self.tiers(items)
+        self.assertEqual([k for k, v in tiers.items() if v == "must"], ["i9", "i8", "i7"][:MUST_READ])
+        self.assertEqual(tiers["i6"], "worth")
+        self.assertEqual((tiers["i5"], tiers["i4"]), ("brief", "brief"))
+        self.assertEqual(tiers["i3"], "worth")  # migrated items have no rating
+        self.assertEqual((tiers["i2"], tiers["i1"]), ("shipped", "shipped"))
+
+    def test_ties_break_by_relevance_then_newest_collected(self):
+        items = [item(1, 2, bucket="security", score=4.0, first_seen="2026-12-16T06:00:00+00:00"),
+                 item(2, 3, bucket="other", score=4.0, first_seen="2026-12-15T06:00:00+00:00"),
+                 item(3, 3, score=5.0, first_seen="2026-12-14T06:00:00+00:00", published="Wed, 16 Dec"),
+                 item(4, 3, score=5.0, first_seen="2026-12-17T06:00:00+00:00", published="Fri, 18 Dec")]
+        published = assign_tiers(items)
+        self.assertEqual([it["id"] for it in published], ["i4", "i3", "i2", "i1"])
+        self.assertEqual([it["rank"] for it in published], [1, 2, 3, 4])
+        self.assertEqual(published[3]["tier"], "worth")  # relevance 2 loses to relevance 3 on a tie
+
+    def test_crowded_topic_spills_into_brief_and_then_drops(self):
+        items = [item(100 - n, 2, score=100 - n) for n in range(MUST_READ + WORTH_PER_TOPIC + 12)]
+        published = assign_tiers(items)
+        counts = {t: sum(1 for it in published if it["tier"] == t) for t in ("must", "worth", "brief")}
+        self.assertEqual(counts, {"must": MUST_READ, "worth": WORTH_PER_TOPIC, "brief": 10})
+        self.assertEqual(sum(1 for it in items if it["tier"] is None), 2)
+
+
+class SiteTest(unittest.TestCase):
+    def build(self, root, items, brief, live_items=()):
+        digest, web = root / "digest", root / "web"
+        web.mkdir()
+        (web / "style.css").write_text("body {}")
+        path = digest / "2026/2026-W51.md"
+        with patch("scripts.build_digest.iso_week_path", return_value=path), \
+             patch("scripts.build_digest.Path", side_effect=lambda p: root / p):
+            build_digest(items, {"security": [i for i in items if i["kind"] == "article"],
+                                 "skills": [i for i in items if i["kind"] != "article"]}, brief)
+        old = digest / "2026/2026-W50.md"
+        old.write_text("## SECURITY\n### [Old story](https://example.org/old)\n- **Summary:** Before tiers\n")
+        data = root / "items.jsonl"
+        data.write_text("".join(json.dumps(i) + "\n" for i in live_items))
+        build_site(digest, web, root / "_site", data, NOW)
+        return path, root / "_site"
+
+    def test_edition_round_trip_and_pages(self):
+        items = [item(9, 3, title="An <agent> & tools"), item(8, 2), item(5, 0),
+                 item(2, 3, kind="release", url="https://github.com/acme/kit/releases/v2", title="v2.0"),
+                 item(1, 1, kind="commit", url="javascript:alert(1)", title="evil")]
+        live = [dict(item(4, 3, title="Fresh <b>"), edition=None),
+                dict(item(3, 0, title="Minor"), edition=None),
+                dict(item(6, 3, title="Already published"), edition="2026-W51")]
+        with TemporaryDirectory() as tmp:
+            path, site = self.build(Path(tmp), items, ["Point one & <two>", "Point two"], live)
+            brief, stories = parse_edition(path)
+            self.assertEqual(brief, ["Point one & <two>", "Point two"])
+            self.assertEqual({s.title: s.tier for s in stories}["v2.0"], "shipped")
+            self.assertEqual({s.title: s.kind for s in stories}["v2.0"], "release")
+
+            index = (site / "index.html").read_text()
+            self.assertEqual(index, (site / "2026-W51.html").read_text())
+            for text in ("The week in <em>60 seconds</em>", "Point one &amp; &lt;two&gt;", 'id="must-read"',
+                         'id="in-brief"', "Shipped</h2>", "acme/kit", "Release",
+                         "An &lt;agent&gt; &amp; tools", 'href="live.html"',
+                         "Next issue · Monday, December 21", "1 story collected",  # the Dec 13 item predates this week
+                         "Published <time datetime=\"2026-12-14\">Monday, December 14, 2026</time>",
+                         "Stories from December 7–13, 2026"):
+                self.assertIn(text, index)
+            self.assertNotIn("javascript:", index)
+
+            old = (site / "2026-W50.html").read_text()
+            self.assertIn("Old story", old)
+            self.assertNotIn("60 seconds", old)
+            self.assertNotIn("live-banner", old)  # only the homepage links to This week
+
+            week = (site / "live.html").read_text()
+            self.assertIn("Day 4 of 7", week)
+            self.assertIn('id="day-2026-12-14"', week)  # absolute dates; live.js says "Today"
+            self.assertIn('href="#day-2026-12-14"', week)
+            self.assertIn("Updated December 17, 09:00 UTC", week)
+            self.assertIn("Monday, December 21", week)
+            self.assertIn("Fresh &lt;b&gt;", week)
+            self.assertNotIn("Already published", week)
+            self.assertIn('data-seen="2026-12-14T06:00:00+00:00"', week)
+            self.assertIn('src="assets/live.js"', week)
+
+    def test_lead_is_the_top_ranked_must_read_whatever_its_topic(self):
+        items = [item(1, 2, bucket="skills"), item(2, 3, bucket="security", score=1), item(3, 3, bucket="research")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            digest, web = root / "digest", root / "web"
+            web.mkdir()
+            (web / "style.css").write_text("")
+            path = digest / "2026/2026-W51.md"
+            with patch("scripts.build_digest.iso_week_path", return_value=path), \
+                 patch("scripts.build_digest.Path", side_effect=lambda p: root / p):
+                build_digest(items, {"skills": [items[0]], "security": [items[1]], "research": [items[2]]})
+            build_site(digest, web, root / "_site", None, NOW)
+            html = (root / "_site/index.html").read_text()
+        lead = html[html.index('class="lead"'):]
+        self.assertLess(lead.index("Story 3"), lead.index("Story 2"))  # 3 has the higher score
+        self.assertLess(lead.index("Story 2"), lead.index("Story 1"))  # 1 has lower relevance
+        self.assertIn(">Story 3</a></h3>", lead)  # the headline links to the source
+
+    def test_top_story_is_the_best_ranked_when_nothing_is_rated(self):
+        items = [item(1, None, bucket="skills", score=1), item(2, None, bucket="security", score=3)]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "web").mkdir()
+            (root / "web/style.css").write_text("")
+            path = root / "digest/2026/2026-W51.md"
+            with patch("scripts.build_digest.iso_week_path", return_value=path), \
+                 patch("scripts.build_digest.Path", side_effect=lambda p: root / p):
+                build_digest(items, {"skills": [items[0]], "security": [items[1]]})
+            build_site(root / "digest", root / "web", root / "_site", None, NOW)
+            html = (root / "_site/index.html").read_text()
+        self.assertIn("Top story", html)
+        self.assertIn(">Story 2</a></h3>", html[html.index('class="lead"'):html.index("</article>")])
+
+    def test_worth_reading_is_compact_and_single_topics_share_a_section(self):
+        # Three must-reads fill Must read; the rest are worth reading.
+        items = [item(n, 3, bucket="security", score=100 + n, why_it_matters="Why") for n in (1, 2, 3)]
+        items += [dict(item(4, 2, bucket="security"), summary="The first point is long enough to stand alone. Second point."),
+                  item(5, 2, bucket="security"), item(6, 2, bucket="skills")]
+        items += [item(7, 2, kind="release", bucket="skills", url="https://github.com/acme/kit/releases/v2")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "web").mkdir()
+            (root / "web/style.css").write_text("")
+            path = root / "digest/2026/2026-W51.md"
+            buckets = {"security": [i for i in items if i["bucket"] == "security"],
+                       "skills": [i for i in items if i["bucket"] == "skills"]}
+            with patch("scripts.build_digest.iso_week_path", return_value=path), \
+                 patch("scripts.build_digest.Path", side_effect=lambda p: root / p):
+                build_digest(items, buckets)
+            build_site(root / "digest", root / "web", root / "_site", None, NOW)
+            html = (root / "_site/index.html").read_text()
+        security = html[html.index('id="topic-0"'):html.index('id="worth-reading"')]
+        self.assertIn('<ul class="compact" role="list">', security)
+        self.assertIn("<p>The first point is long enough to stand alone.</p>", security)  # one sentence, no card
+        self.assertNotIn("<details>", security)
+        self.assertIn("Also worth reading", html)  # Skills has one story
+        self.assertIn(">Story 6</a></h3>", html[html.index('id="worth-reading"'):])
+        self.assertIn('Also worth reading <small>1<span class="visually-hidden"> story</span></small>', html)
+        self.assertIn('<span class="sub">Release · Dec 10</span>', html)  # shown on phones instead of 2 columns
+        self.assertIn('aria-labelledby="shipped-title"', html)
+        self.assertIn('Why it matters<span class="visually-hidden">: Story 3</span>', html)
+
+    def test_issue_dates_name_the_week_the_stories_come_from(self):
+        self.assertEqual(covered("2026-W51"), "December 7–13, 2026")
+        self.assertEqual(covered("2026-W49"), "November 23–29, 2026")
+        self.assertEqual(covered("2026-W50"), "November 30 – December 6, 2026")
+        self.assertEqual(covered("2027-W01"), "December 28, 2026 – January 3, 2027")
+        self.assertEqual(first_sentence("Version 2.0 adds hooks for every agent tool. It also fixes X."),
+                         "Version 2.0 adds hooks for every agent tool.")
+        for text in ("The U.S. Senate passed the agent safety bill this week. More later.",
+                     "Anthropic Inc. Released a new model for agents and tools today. More later."):
+            self.assertEqual(first_sentence(text), text.removesuffix(" More later."))
+        self.assertEqual(first_sentence("Short one. Another."), "Short one. Another.")
+        self.assertEqual(first_sentence("No full stop"), "No full stop")
+
+    def test_unknown_tier_still_shows_the_story(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "e.md"
+            path.write_text("## SECURITY\n### [Typo](https://example.org/t)\n- **Tier:** Must\n"
+                            "### [Odd](https://example.org/o)\n- **Tier:** urgent\n- **Rank:** ²\n")
+            _, stories = parse_edition(path)
+        self.assertEqual([(s.tier, s.rank) for s in stories], [("must", 0), ("worth", 0)])
+
+    def test_this_week_lists_unpublished_earlier_items_apart_and_escapes_links(self):
+        live = [dict(item(4, 3, title="This week's"), edition=None, first_seen="2026-12-16T06:00:00+00:00"),
+                dict(item(5, 0, title="Low <i>", url="javascript:alert(1)"), edition=None,
+                     first_seen="2026-12-15T06:00:00+00:00"),
+                dict(item(6, 3, title="Left over"), edition=None, first_seen="2026-12-10T06:00:00+00:00")]
+        with TemporaryDirectory() as tmp:
+            _, site = self.build(Path(tmp), [item(9, 3)], [], live)
+            week = (site / "live.html").read_text()
+            index = (site / "index.html").read_text()
+        self.assertIn("2 stories so far", week)
+        waiting = week.index("Waiting for the issue of December 14")
+        self.assertLess(week.index("This week&#x27;s"), waiting)
+        self.assertGreater(week.index("Left over"), waiting)
+        self.assertIn("Low &lt;i&gt;", week)
+        self.assertNotIn("javascript:", week)
+        self.assertIn('data-built="2026-12-16T06:00:00+00:00"', week)  # newest story, not build time
+        self.assertIn("2 stories collected", index)  # the banner leaves out last week's leftovers
+
+    def test_this_week_without_items_says_so(self):
+        with TemporaryDirectory() as tmp:
+            _, site = self.build(Path(tmp), [item(9, 3)], [])
+            self.assertIn("Nothing collected yet this week", (site / "live.html").read_text())
+            self.assertNotIn("live-banner", (site / "index.html").read_text())
+            self.assertNotIn("60 seconds", (site / "index.html").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -90,3 +90,55 @@ def analyze(items: list[dict[str, Any]]) -> dict[str, Any]:
         buckets[b].sort(key=lambda x: (x.get("score",0), x.get("published","")), reverse=True)
 
     return {"buckets": buckets, "items": items}
+
+
+# How many stories each tier may show per edition / per topic.
+MUST_READ = 3
+WORTH_PER_TOPIC = 6
+BRIEF_PER_TOPIC = 10
+SHIPPED_PER_TOPIC = 8
+SHIPPED_KINDS = ("release", "commit")
+
+
+def rank_key(it: dict[str, Any]) -> tuple:
+    """Relevance first (unrated items count as 2, "useful"), then score, then newest first.
+    first_seen is ISO 8601, so it sorts by time; published is often RFC 2822 and does not."""
+    relevance = it.get("relevance")
+    return (2 if relevance is None else relevance, it.get("score") or 0, it.get("first_seen") or "")
+
+
+def assign_tiers(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Set each item's "tier" and return the items to publish, best first.
+
+    shipped  GitHub releases and commits, shown as a table
+    must     the top articles rated relevant (relevance >= 2)
+    worth    other relevant articles, and migrated items that have no rating
+    brief    everything else, one line each
+    Items over a topic's limit are left out of the edition.
+    """
+    ranked = sorted(items, key=rank_key, reverse=True)
+    published, counts, must = [], defaultdict(int), 0
+    limits = {"worth": WORTH_PER_TOPIC, "brief": BRIEF_PER_TOPIC, "shipped": SHIPPED_PER_TOPIC}
+    for it in ranked:
+        relevance = it.get("relevance")
+        if it.get("kind") in SHIPPED_KINDS:
+            tier = "shipped"
+        elif relevance is not None and relevance >= 2 and must < MUST_READ:
+            tier = "must"
+            must += 1
+        elif relevance is None or relevance >= 2:
+            tier = "worth"
+        else:
+            tier = "brief"
+        if tier == "worth" and counts[(it.get("bucket"), tier)] >= WORTH_PER_TOPIC:
+            tier = "brief"  # a crowded topic spills into In brief rather than vanishing
+        if tier != "must":
+            key = (it.get("bucket"), tier)
+            if counts[key] >= limits[tier]:
+                it["tier"] = None
+                continue
+            counts[key] += 1
+        it["tier"] = tier
+        it["rank"] = len(published) + 1
+        published.append(it)
+    return published

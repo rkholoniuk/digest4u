@@ -1,0 +1,111 @@
+// This week: dates for the reader's own day, and new-since-last-visit markers.
+//
+// The page is built once each morning in UTC, so it carries absolute dates.
+// This script relabels them ("Today", "Yesterday", the highlighted day) from the
+// reader's local date, says when the page was last updated and warns when that
+// is more than a day and a half ago.
+//
+// New markers: data-built is the collection time of the newest story on the page,
+// so each story is compared with the newest story the reader had already been
+// shown. The reader's clock and deploy timing do not matter, and a reload of the
+// same build keeps the markers. Uses localStorage only; if storage is blocked
+// the page keeps its default text and shows no markers.
+(function () {
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+
+  var now = new Date();
+  var today = dayKey(now);
+  var yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+  // Week strip and day headings
+  var cells = document.querySelectorAll(".week li[data-day]");
+  var dayCount = document.querySelector("[data-day-count]");
+  var inWeek = false;
+  cells.forEach(function (cell, i) {
+    var day = cell.getAttribute("data-day");
+    cell.classList.toggle("today", day === today);
+    cell.classList.toggle("past", day < today);
+    if (day === today) {
+      cell.setAttribute("aria-current", "date");
+      if (dayCount) dayCount.textContent = "Day " + (i + 1) + " of 7";
+      inWeek = true;
+    } else {
+      cell.removeAttribute("aria-current");
+    }
+  });
+  // A page from an earlier week (the morning update has not run yet) has no "today".
+  if (cells.length && !inWeek && dayCount) dayCount.hidden = true;
+  document.querySelectorAll(".day h2 time[datetime]").forEach(function (time) {
+    var day = time.getAttribute("datetime");
+    if (day === today) time.textContent = "Today";
+    else if (day === yesterday) time.textContent = "Yesterday";
+  });
+
+  // Last update
+  var updated = document.querySelector("[data-updated]");
+  var generated = updated && new Date(updated.getAttribute("data-updated"));
+  if (generated && !isNaN(generated)) {
+    var stale = now - generated > 36 * 3600 * 1000;
+    var when = generated.toLocaleString(undefined, stale
+      ? { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }
+      : { weekday: "long", hour: "numeric", minute: "2-digit" });
+    if (stale) {
+      updated.textContent = "Last updated " + when + ". The morning update has not run since, so newer stories may be missing.";
+      updated.className = "stale";
+    } else {
+      updated.textContent = "Updated " + when + ".";
+    }
+  }
+
+  // New since the last visit
+  var key = "agentWeekly:thisWeek";
+  var status = document.querySelector("[data-new-status]");
+  var built = status && status.getAttribute("data-built");
+  if (!built) return;
+
+  var state = null;
+  try {
+    state = JSON.parse(localStorage.getItem(key) || "null");
+  } catch (e) {
+    state = null; // unreadable or blocked: treat as a first visit
+  }
+  var baseline;
+  if (state && state.built === built) {
+    baseline = state.previous; // same build as last time: keep the same markers
+  } else {
+    baseline = state && state.built;
+    try {
+      localStorage.setItem(key, JSON.stringify({ built: built, previous: baseline || null }));
+    } catch (e) { return; }
+  }
+  var since = Date.parse(baseline || "");
+  if (!since) {
+    status.textContent = "Stories that arrive after this visit will be marked New next time.";
+    return;
+  }
+
+  var count = 0;
+  document.querySelectorAll("[data-seen]").forEach(function (el) {
+    if (Date.parse(el.getAttribute("data-seen")) > since) {
+      var tag = document.createElement("span");
+      tag.className = "new-tag";
+      tag.setAttribute("aria-hidden", "true");
+      tag.textContent = "New";
+      var meta = el.querySelector(".meta");
+      if (meta) meta.insertBefore(tag, meta.firstChild);
+      // Screen readers moving by heading or link hear it on the title itself.
+      var title = el.querySelector("h2, h3, p");
+      if (title) {
+        var label = document.createElement("span");
+        label.className = "visually-hidden";
+        label.textContent = "New: ";
+        (title.querySelector("a") || title).prepend(label);
+      }
+      count++;
+    }
+  });
+  status.textContent = count
+    ? count + (count === 1 ? " story is" : " stories are") + " new since your last visit."
+    : "Nothing new since your last visit.";
+})();

@@ -39,7 +39,8 @@ class DigestWebsiteTest(unittest.TestCase):
             self.assertEqual(parse_stories(new)[0].title, item["title"])
             latest = (output / "index.html").read_text()
             self.assertEqual(latest, (output / "2026-W01.html").read_text())
-            self.assertIn("<h3>Follow-ups</h3>", latest)
+            self.assertIn("<h4>Follow-ups</h4>", latest)  # under the h3 lead story
+            self.assertIn("Top story", latest)  # nothing was rated relevant enough for Must read
             for content in ("2025-12-29", "An [agent] &lt;tool&gt;", item["url"],
                             "&lt;context&gt;", "Compare &lt;results&gt;", "What changed &amp; why"):
                 self.assertIn(content, latest)

@@ -20,7 +20,7 @@ if DEPS:
     from scripts.summarize_openai import parse_relevance
 
 NOW = datetime(2026, 12, 15, 6, 0, tzinfo=timezone.utc)
-WEEK = Path("digest/2026/2026-W51.md")
+WEEK = Path("digest/2026/2026-W52.md")  # published Monday Dec 21: holds Dec 14–20, so NOW
 
 
 def raw(n, days_old=1, **extra):
@@ -118,12 +118,38 @@ class PipelineTest(unittest.TestCase):
              patch("scripts.build_digest.iso_week_path", return_value=WEEK):
             run_weekly.build(store)
             self.assertEqual({k: v["edition"] for k, v in load_items().items()},
-                             {"id1": "2026-W51", "id2": "2026-W51", "old": "2026-W50"})
+                             {"id1": "2026-W52", "id2": "2026-W52", "old": "2026-W50"})
             self.run_collect([raw(3)], store=store)
             run_weekly.build(store)
         text = WEEK.read_text(encoding="utf-8")
         self.assertEqual(text.count("### ["), 3)
         self.assertNotIn("/old)", text)
+
+    def test_build_leaves_items_from_monday_itself_for_the_next_edition(self):
+        _, store = self.run_collect([raw(1)])
+        store["mon"] = dict(store["id1"], id="mon", url="https://example.com/mon",
+                            first_seen="2026-12-21T06:00:00+00:00")  # the build run's own collect
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch("scripts.build_digest.iso_week_path", return_value=WEEK):
+            run_weekly.build(store)
+        self.assertEqual({k: v["edition"] for k, v in load_items().items()}, {"id1": "2026-W52", "mon": None})
+        self.assertNotIn("/mon)", WEEK.read_text(encoding="utf-8"))
+
+    def test_build_writes_the_brief_and_survives_its_failure(self):
+        _, store = self.run_collect([raw(1), raw(2)])
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch("scripts.build_digest.iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "write_brief", return_value=["Point A", "Point B"]) as brief:
+            run_weekly.build(store)
+        self.assertEqual(len(brief.call_args.args[0]), 2)  # the edition's top stories
+        self.assertIn("## Brief\n\n- Point A\n- Point B", WEEK.read_text(encoding="utf-8"))
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch("scripts.build_digest.iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "write_brief", side_effect=TimeoutError("slow")):
+            run_weekly.build(store)
+        text = WEEK.read_text(encoding="utf-8")
+        self.assertNotIn("## Brief", text)
+        self.assertEqual(text.count("### ["), 2)
 
     def test_build_without_items_writes_nothing(self):
         with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
@@ -177,6 +203,15 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(first.splitlines()[0][:9], '{"id": "a')
         save_items(load_items())
         self.assertEqual(Path("data/items.jsonl").read_text(encoding="utf-8"), first)
+
+    def test_brief_response_is_cleaned_and_validated(self):
+        from scripts import summarize_openai as so
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+             patch.object(so, "_ask", return_value='{"brief": ["  One\\n point ", "", "Two", "3", "4", "5", "6"]}'):
+            self.assertEqual(so.write_brief([{"title": "T", "summary": "S"}]), ["One point", "Two", "3", "4", "5"])
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+             patch.object(so, "_ask", return_value='{"brief": "not a list"}'), self.assertRaises(ValueError):
+            so.write_brief([{"title": "T", "summary": "S"}])
 
     def test_relevance_is_clamped_and_ranks_items(self):
         self.assertEqual([parse_relevance(v) for v in (5, -1, "2", None, "x")], [3, 0, 2, 1, 1])
