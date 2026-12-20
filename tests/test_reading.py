@@ -103,7 +103,7 @@ class DigestFormatTest(unittest.TestCase):
 
 
 class SiteTest(unittest.TestCase):
-    def build(self, root, items, brief, live_items=()):
+    def build(self, root, items, brief, live_items=(), pipeline=None):
         digest, web = root / "digest", root / "web"
         web.mkdir()
         (web / "style.css").write_text("body {}")
@@ -116,7 +116,9 @@ class SiteTest(unittest.TestCase):
         old.write_text("## SECURITY\n### [Old story](https://example.org/old)\n- **Summary:** Before tiers\n")
         data = root / "items.jsonl"
         data.write_text("".join(json.dumps(i) + "\n" for i in live_items))
-        build_site(digest, web, root / "_site", data, NOW)
+        state = root / "pipeline.json"
+        state.write_text(json.dumps(pipeline or {"last_collect": "2026-12-17T06:00:00+00:00"}))
+        build_site(digest, web, root / "_site", data, NOW, state)
         return path, root / "_site"
 
     def test_edition_round_trip_and_pages(self):
@@ -161,7 +163,7 @@ class SiteTest(unittest.TestCase):
             self.assertIn("Day 4 of 7", week)
             self.assertIn('id="day-2026-12-14"', week)  # absolute dates; live.js says "Today"
             self.assertIn('href="#day-2026-12-14"', week)
-            self.assertIn("Updated December 17, 09:00 UTC", week)
+            self.assertIn('data-updated="2026-12-17T06:00:00+00:00">Last collected December 17, 06:00 UTC.', week)
             self.assertIn("Monday, December 21", week)
             self.assertIn("Fresh &lt;b&gt;", week)
             self.assertNotIn("Already published", week)
@@ -316,6 +318,16 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(load_items(root / "items.jsonl")[record["id"]]["title"], record["title"])
             build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW)
             self.assertIn("Line\u2028separator", (site / "live.html").read_text())
+
+    def test_this_week_dates_the_last_successful_collection_not_the_build(self):
+        with TemporaryDirectory() as tmp:
+            _, site = self.build(Path(tmp), [item(9, 3)], [], pipeline={"last_collect": "2026-12-15T06:00:00+00:00"})
+            self.assertIn('data-updated="2026-12-15T06:00:00+00:00"', (site / "live.html").read_text())
+        with TemporaryDirectory() as tmp:  # no collection recorded yet: no claim at all
+            _, site = self.build(Path(tmp), [item(9, 3)], [], pipeline={"last_build_week": "2026-W51"})
+            week = (site / "live.html").read_text()
+        self.assertNotIn("data-updated", week)
+        self.assertNotIn("collected December", week)
 
     def test_this_week_without_items_says_so(self):
         with TemporaryDirectory() as tmp:

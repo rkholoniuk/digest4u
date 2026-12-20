@@ -16,7 +16,7 @@ if DEPS:
     from scripts import run_weekly
     from scripts.analyze import score_item
     from scripts.health import FAIL_AFTER, broken, update_health
-    from scripts.store import load_items, save_items
+    from scripts.store import load_items, load_pipeline, save_items
     from scripts.summarize_openai import parse_relevance
 
 NOW = datetime(2026, 12, 15, 6, 0, tzinfo=timezone.utc)
@@ -112,9 +112,14 @@ class PipelineTest(unittest.TestCase):
         self.assertNotIn("content_text", item)
         self.assertTrue(Path("data/sources.json").exists())
 
+    def test_collect_records_when_it_last_succeeded(self):
+        self.run_collect([])  # nothing new is still a successful collection
+        self.assertEqual(load_pipeline()["last_collect"], NOW.isoformat())
+
     def test_collect_fails_when_every_summary_fails_or_key_is_missing(self):
         with self.assertRaises(RuntimeError):
             self.run_collect([raw(1)], lambda **kw: (_ for _ in ()).throw(ValueError("bad json")))
+        self.assertNotIn("last_collect", load_pipeline())
         reports = [{"name": "Feed", "ok": True, "count": 1, "error": ""}]
         with patch.object(run_weekly, "collect_all", return_value=([raw(1)], reports)), \
              patch.dict(os.environ, {"OPENAI_API_KEY": ""}), self.assertRaises(RuntimeError):

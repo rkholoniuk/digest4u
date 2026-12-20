@@ -27,7 +27,7 @@ if __package__ in (None, ""):
     sys.path.append(str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
-from .store import read_jsonl
+from .store import load_pipeline, read_jsonl
 
 TOPIC_NAMES = {"Erc8004": "ERC-8004"}
 TIERS = ("must", "worth", "brief", "shipped")
@@ -385,9 +385,11 @@ def issue_page(issue: str, stories: list[Story], current: str, brief: list[str] 
 
 # ---- This week (live) ----
 
-def load_live(items_path: Path | None, now: datetime, editions: set[str] | frozenset = frozenset()) -> dict:
+def load_live(items_path: Path | None, now: datetime, editions: set[str] | frozenset = frozenset(),
+              pipeline_path: Path | None = None) -> dict:
     """Items not yet in an edition, plus the dates the page shows.
-    `editions` names the editions that exist, e.g. {"2026-W51"}."""
+    `editions` names the editions that exist, e.g. {"2026-W51"}; pipeline_path is
+    data/pipeline.json, where run_weekly records the last successful collection."""
     week_start = (now - timedelta(days=now.weekday())).date()
     items = []
     if items_path and items_path.exists():
@@ -406,8 +408,17 @@ def load_live(items_path: Path | None, now: datetime, editions: set[str] | froze
             # Newest story in this build: what "new since your last visit" compares against.
             # Not the build time, which can be later than a collect run still in progress.
             "built": max((it.get("first_seen") or "" for it in items), default=""),
-            "week_start": week_start, "generated": now.astimezone(timezone.utc),
+            "week_start": week_start, "collected": last_collect(pipeline_path),
             "next": long_date(next_issue)}
+
+
+def last_collect(pipeline_path: Path | None) -> datetime | None:
+    """When collection last succeeded, or None when no success is recorded."""
+    value = load_pipeline(pipeline_path).get("last_collect") if pipeline_path else None
+    try:
+        return datetime.fromisoformat(value).astimezone(timezone.utc) if value else None
+    except (TypeError, ValueError):
+        return None
 
 
 def item_story(it: dict) -> Story:
@@ -436,15 +447,16 @@ def live_page(live: dict) -> str:
     """Dates are rendered for the build day; live.js relabels them for the reader's own date."""
     today, start = live["today"], live["week_start"]
     day_number = (today - start).days + 1
-    generated = live["generated"]
+    collected = live["collected"]
     n = live["count"]
     meta = f"""<div class="issue-meta"><b data-day-count>Day {day_number} of 7</b>
 <span>Next issue {escape(live["next"])}</span>
 <span>{n} {"story" if n == 1 else "stories"} {"waiting" if live["pending"] else "so far"}</span></div>"""
-    updated = (f'<span data-updated="{generated.isoformat(timespec="seconds")}">Updated {generated:%B} '
-               f'{generated.day}, {generated:%H:%M} UTC.</span>')
+    # live.js relabels this for the reader's time zone and warns when it is old.
+    updated = (f' <span data-updated="{collected.isoformat(timespec="seconds")}">Last collected {collected:%B} '
+               f'{collected.day}, {collected:%H:%M} UTC.</span>' if collected else "")
     body = f"""<div class="masthead"><div><h1>This <em>Week</em></h1>
-<p>Stories for the next issue, newest first, by UTC day. {updated}</p></div>{meta}</div>"""
+<p>Stories for the next issue, newest first, by UTC day.{updated}</p></div>{meta}</div>"""
 
     by_day: dict[str, list[dict]] = {}
     for it in live["items"]:
@@ -492,13 +504,13 @@ def live_page(live: dict) -> str:
 
 
 def build_site(digest: Path, assets: Path, output: Path, items_path: Path | None = None,
-               now: datetime | None = None) -> None:
+               now: datetime | None = None, pipeline_path: Path | None = None) -> None:
     paths = sorted(digest.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9][0-9][0-9]-W[0-9][0-9].md"), reverse=True)
     if not paths:
         raise ValueError(f"No weekly editions in {digest}")
     output.mkdir(parents=True, exist_ok=True)
     shutil.copytree(assets, output / "assets", dirs_exist_ok=True)
-    live = load_live(items_path, now or datetime.now(timezone.utc), {path.stem for path in paths})
+    live = load_live(items_path, now or datetime.now(timezone.utc), {path.stem for path in paths}, pipeline_path)
     (output / "live.html").write_text(live_page(live), encoding="utf-8")
     archive = []
     for i, path in enumerate(paths):
@@ -525,4 +537,5 @@ def build_site(digest: Path, assets: Path, output: Path, items_path: Path | None
 
 
 if __name__ == "__main__":
-    build_site(Path("digest"), Path("web"), Path("_site"), Path("data/items.jsonl"))
+    build_site(Path("digest"), Path("web"), Path("_site"), Path("data/items.jsonl"),
+               pipeline_path=Path("data/pipeline.json"))

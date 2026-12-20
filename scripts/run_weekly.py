@@ -106,6 +106,7 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
         save_items(items)  # keep what was summarized even if a later item crashes the run
     if failed and not added:
         raise RuntimeError(f"All {failed} summaries failed; see the warnings above.")
+    save_pipeline({**load_pipeline(), "last_collect": stamp})  # This week shows it; see build_site
     return added
 
 

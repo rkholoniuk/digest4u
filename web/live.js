@@ -2,8 +2,8 @@
 //
 // The page is built once each morning in UTC, so it carries absolute dates.
 // This script relabels them ("Today", "Yesterday", the highlighted day) from the
-// reader's local date, says when the page was last updated and warns when that
-// is more than a day and a half ago.
+// reader's local date, says when stories were last collected and warns when no
+// collection has succeeded for more than a day and a half.
 //
 // New markers: data-built is the collection time of the newest story on the page,
 // so each story is compared with the newest story the reader had already been
@@ -42,19 +42,19 @@
     else if (day === yesterday) time.textContent = "Yesterday";
   });
 
-  // Last update
+  // Last successful collection (absent until the pipeline records one)
   var updated = document.querySelector("[data-updated]");
-  var generated = updated && new Date(updated.getAttribute("data-updated"));
-  if (generated && !isNaN(generated)) {
-    var stale = now - generated > 36 * 3600 * 1000;
-    var when = generated.toLocaleString(undefined, stale
+  var collected = updated && new Date(updated.getAttribute("data-updated"));
+  if (collected && !isNaN(collected)) {
+    var stale = now - collected > 36 * 3600 * 1000;
+    var when = collected.toLocaleString(undefined, stale
       ? { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }
       : { weekday: "long", hour: "numeric", minute: "2-digit" });
     if (stale) {
-      updated.textContent = "Last updated " + when + ". The morning update has not run since, so newer stories may be missing.";
+      updated.textContent = "Last collected " + when + ". No collection has succeeded since, so newer stories may be missing.";
       updated.className = "stale";
     } else {
-      updated.textContent = "Updated " + when + ".";
+      updated.textContent = "Last collected " + when + ".";
     }
   }
 
