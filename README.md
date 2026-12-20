@@ -71,7 +71,9 @@ Posts without a readable date are treated as new.
 
 Stories are grouped by topic using terms in the headline, then by known
 publisher sections or repositories. Unmatched stories appear under Other.
-Within a topic, stories are ranked by the summarizer's relevance rating.
+`rank_key` in `scripts/analyze.py` ranks the stories, and `assign_tiers` there
+sorts them into tiers and holds the per-topic limits; stories over a limit are
+left out of the issue.
 
 ## Notes
 
@@ -118,9 +120,6 @@ Open <http://localhost:8000/>. Pages:
   own heading.
 - **Archive**.
 
-Stories are ranked by the summarizer's 0–3 relevance rating, then score, then
-time collected. The tier rules and per-topic limits are in `assign_tiers` in
-`scripts/analyze.py`; stories over a topic's limits are left out of the issue.
 Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
 has no brief only when writing it fails (no API key, an API error, or fewer than
 three usable points); the issue is then published without one.
