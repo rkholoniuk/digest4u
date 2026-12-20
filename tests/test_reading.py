@@ -232,7 +232,9 @@ class SiteTest(unittest.TestCase):
         for text in ("The U.S. Senate passed the agent safety bill this week. More later.",
                      "Anthropic Inc. Released a new model for agents and tools today. More later."):
             self.assertEqual(first_sentence(text), text.removesuffix(" More later."))
-        self.assertEqual(first_sentence("Short one. Another."), "Short one. Another.")
+        self.assertEqual(first_sentence("Model 2 is out. It supports offline use."), "Model 2 is out.")
+        self.assertEqual(first_sentence("Short one? Another."), "Short one?")
+        self.assertEqual(first_sentence("J. Smith ships v1.5 today. More later."), "J. Smith ships v1.5 today.")
         self.assertEqual(first_sentence("No full stop"), "No full stop")
 
     def test_unknown_tier_still_shows_the_story(self):
