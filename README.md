@@ -113,11 +113,11 @@ Open <http://localhost:8000/>. Pages:
   day and "Last collected …" for the reader's own date and time zone. "Last
   collected" is the last successful collection recorded in `data/pipeline.json`
   (absent until one is recorded); after 36 hours without one the page says newer
-  stories may be missing. Stories that arrived after
-  the version of the page a reader last saw are marked New (remembered in that
-  browser's localStorage only). Stories from before Monday that are still
-  waiting for the issue published this Monday are listed apart, under their
-  own heading.
+  stories may be missing. Stories that arrived after the version of the page a
+  reader last saw are marked New (remembered in that browser's localStorage
+  only). Stories collected before this Monday and in no issue yet are listed
+  apart. While this Monday's issue has not been built, they are its stories:
+  this page and the homepage banner name it as the next issue and count them.
 - **Archive**.
 
 Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
