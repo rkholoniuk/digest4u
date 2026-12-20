@@ -14,16 +14,16 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 
-  var now = new Date();
-  var today = dayKey(now);
-  var yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const now = new Date();
+  const today = dayKey(now);
+  const yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 
   // Week strip and day headings
-  var cells = document.querySelectorAll(".week li[data-day]");
-  var dayCount = document.querySelector("[data-day-count]");
-  var inWeek = false;
+  const cells = document.querySelectorAll(".week li[data-day]");
+  const dayCount = document.querySelector("[data-day-count]");
+  let inWeek = false;
   cells.forEach(function (cell, i) {
-    var day = cell.getAttribute("data-day");
+    const day = cell.getAttribute("data-day");
     cell.classList.toggle("today", day === today);
     cell.classList.toggle("past", day < today);
     if (day === today) {
@@ -37,17 +37,17 @@
   // A page from an earlier week (the morning update has not run yet) has no "today".
   if (cells.length && !inWeek && dayCount) dayCount.hidden = true;
   document.querySelectorAll(".day h2 time[datetime]").forEach(function (time) {
-    var day = time.getAttribute("datetime");
+    const day = time.getAttribute("datetime");
     if (day === today) time.textContent = "Today";
     else if (day === yesterday) time.textContent = "Yesterday";
   });
 
   // Last successful collection (absent until the pipeline records one)
-  var updated = document.querySelector("[data-updated]");
-  var collected = updated && new Date(updated.getAttribute("data-updated"));
+  const updated = document.querySelector("[data-updated]");
+  const collected = updated && new Date(updated.getAttribute("data-updated"));
   if (collected && !isNaN(collected)) {
-    var stale = now - collected > 36 * 3600 * 1000;
-    var when = collected.toLocaleString(undefined, stale
+    const stale = now - collected > 36 * 3600 * 1000;
+    const when = collected.toLocaleString(undefined, stale
       ? { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }
       : { weekday: "long", hour: "numeric", minute: "2-digit" });
     if (stale) {
@@ -88,19 +88,19 @@
     return;
   }
 
-  var count = 0;
+  let count = 0;
   document.querySelectorAll("[data-seen]").forEach(function (el) {
     if (Date.parse(el.getAttribute("data-seen")) > since) {
-      var tag = document.createElement("span");
+      const tag = document.createElement("span");
       tag.className = "new-tag";
       tag.setAttribute("aria-hidden", "true");
       tag.textContent = "New";
-      var meta = el.querySelector(".meta");
+      const meta = el.querySelector(".meta");
       if (meta) meta.insertBefore(tag, meta.firstChild);
       // Screen readers moving by heading or link hear it on the title itself.
-      var title = el.querySelector("h2, h3, p");
+      const title = el.querySelector("h2, h3, p");
       if (title) {
-        var label = document.createElement("span");
+        const label = document.createElement("span");
         label.className = "visually-hidden";
         label.textContent = "New: ";
         (title.querySelector("a") || title).prepend(label);
