@@ -245,7 +245,7 @@ def long_date(day: date, year: bool = False) -> str:
 
 
 def covered(issue: str) -> str:
-    """The days an issue's stories were collected: the week before it was published."""
+    """The Monday–Sunday before the issue date: the days a build with the Monday cutoff collects."""
     end = monday(issue) - timedelta(days=1)
     start = end - timedelta(days=6)
     if start.year != end.year:
@@ -255,11 +255,29 @@ def covered(issue: str) -> str:
     return f"{start:%B} {start.day}–{end.day}, {end.year}"
 
 
+def coverage_known(issue: str, stories: list[Story]) -> bool:
+    """True when every story was collected in the Monday–Sunday before the issue date.
+    Editions without collection dates, and rebuilt or catch-up editions that hold
+    stories from other days, are labelled by their week instead."""
+    start, end = (monday(issue) - timedelta(days=7)).isoformat(), monday(issue).isoformat()
+    return bool(stories) and all(start <= s.seen[:10] < end for s in stories)
+
+
+def week_of(issue: str) -> str:
+    day = monday(issue)
+    return f"Week of {day:%B} {day.day}, {day.year}"
+
+
 def masthead(issue: str, stories: list[Story]) -> str:
-    published = monday(issue)
+    # The issue date is nominal: the Monday of the ISO week. A late build keeps it.
+    day = monday(issue)
     n = len(stories)
-    metadata = f"""<div class="issue-meta"><b>Published <time datetime="{published}">{long_date(published, year=True)}</time></b>
-<span>Stories from {covered(issue)}</span>
+    if coverage_known(issue, stories):
+        dates = (f'<b>Issue of <time datetime="{day}">{long_date(day, year=True)}</time></b>\n'
+                 f'<span>Stories from {covered(issue)}</span>')
+    else:
+        dates = f'<b><time datetime="{day}">{week_of(issue)}</time></b>'
+    metadata = f"""<div class="issue-meta">{dates}
 <span>{n} {"story" if n == 1 else "stories"}</span></div>"""
     return f"""<div class="masthead"><div><h1>Agent <em>Weekly</em></h1>
 <p>A weekly digest of AI agents, tools and research.</p></div>{metadata}</div>"""
@@ -481,9 +499,11 @@ def build_site(digest: Path, assets: Path, output: Path, items_path: Path | None
         (output / filename).write_text(html, encoding="utf-8")
         if i == 0:
             (output / "index.html").write_text(html, encoding="utf-8")
-        day = monday(issue)
-        archive.append(f'<li><a href="{filename}"><b>{covered(issue)}</b>'
-                       f'<span>Published {long_date(day, year=True)}</span>'
+        if coverage_known(issue, stories):
+            label, sub = covered(issue), f"Issue of {long_date(monday(issue), year=True)}"
+        else:
+            label, sub = week_of(issue), f"Week {int(issue[-2:])}, {issue[:4]}"
+        archive.append(f'<li><a href="{filename}"><b>{label}</b><span>{sub}</span>'
                        f'<span>{len(stories)} {"story" if len(stories) == 1 else "stories"} '
                        '<i aria-hidden="true">→</i></span></a></li>')
     body = f"""<div class="masthead"><div><h1>Issue <em>Archive</em></h1>

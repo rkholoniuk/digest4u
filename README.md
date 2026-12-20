@@ -30,10 +30,12 @@ python scripts/run_weekly.py build     # rebuild this week's edition from stored
 python scripts/run_weekly.py all       # collect, then rebuild this week's edition
 ```
 
-Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition takes every stored item
-not yet in an edition that was collected before its Monday (00:00 UTC), so the issue
-published on Monday holds the previous Monday–Sunday; items from Monday itself wait
-for the next edition. Building again in the same week adds any earlier item it missed.
+Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition's issue date is the
+Monday of its ISO week, even when the build runs later. An edition takes every
+stored item not yet in an edition that was collected before 00:00 UTC on its issue
+date: normally the Monday–Sunday before, plus any older item that no earlier
+edition took. Items from the issue date itself wait for the next edition. Building
+again in the same week adds any earlier item it missed.
 
 ## Data
 
@@ -89,8 +91,9 @@ python3 -m http.server 8000 --directory _site
 Open <http://localhost:8000/>. Pages:
 
 - **Latest issue** (homepage) and a permanent page per week in the archive.
-  An issue is published on the Monday of its ISO week and holds the stories
-  collected the Monday–Sunday before (UTC); the masthead and the archive show both dates.
+  The masthead and the archive show the issue date (see Digest output above).
+  When every story in an issue was collected in the Monday–Sunday before it, they
+  also show those days; otherwise they show "Week of" and the issue date.
   Issues built by this version open with **The week in 60 seconds**: 3–5
   points written when the issue is built, from its Must read and worth-reading
   stories, or from its highest-ranked stories when it has neither. Then

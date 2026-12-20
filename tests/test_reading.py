@@ -120,7 +120,8 @@ class SiteTest(unittest.TestCase):
         return path, root / "_site"
 
     def test_edition_round_trip_and_pages(self):
-        items = [item(9, 3, title="An <agent> & tools"), item(8, 2), item(5, 0),
+        items = [item(9, 3, title="An <agent> & tools"), item(8, 2),
+                 item(5, 0, first_seen="2026-12-13T23:59:00+00:00"),
                  item(2, 3, kind="release", url="https://github.com/acme/kit/releases/v2", title="v2.0"),
                  item(1, 1, kind="commit", url="javascript:alert(1)", title="evil")]
         live = [dict(item(4, 3, title="Fresh <b>"), edition=None),
@@ -139,13 +140,20 @@ class SiteTest(unittest.TestCase):
                          'id="in-brief"', "Shipped</h2>", "acme/kit", "Release",
                          "An &lt;agent&gt; &amp; tools", 'href="live.html"',
                          "Next issue · Monday, December 21", "1 story collected",  # the Dec 13 item predates this week
-                         "Published <time datetime=\"2026-12-14\">Monday, December 14, 2026</time>",
+                         "Issue of <time datetime=\"2026-12-14\">Monday, December 14, 2026</time>",
                          "Stories from December 7–13, 2026"):
                 self.assertIn(text, index)
             self.assertNotIn("javascript:", index)
+            self.assertNotIn("Published", index)  # the build date can be later than the issue date
 
             old = (site / "2026-W50.html").read_text()
             self.assertIn("Old story", old)
+            # No collection dates in the edition: the page cannot know which days it covers.
+            self.assertIn('<time datetime="2026-12-07">Week of December 7, 2026</time>', old)
+            self.assertNotIn("Stories from", old)
+            archive = (site / "archive.html").read_text()
+            self.assertIn("<b>December 7–13, 2026</b><span>Issue of Monday, December 14, 2026</span>", archive)
+            self.assertIn("<b>Week of December 7, 2026</b><span>Week 50, 2026</span>", archive)
             self.assertNotIn("60 seconds", old)
             self.assertNotIn("live-banner", old)  # only the homepage links to This week
 
@@ -236,6 +244,15 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(first_sentence("Short one? Another."), "Short one?")
         self.assertEqual(first_sentence("J. Smith ships v1.5 today. More later."), "J. Smith ships v1.5 today.")
         self.assertEqual(first_sentence("No full stop"), "No full stop")
+
+    def test_issue_with_stories_from_other_weeks_does_not_claim_a_date_range(self):
+        items = [item(9, 3, first_seen="2026-12-08T06:00:00+00:00"),
+                 item(8, 2, first_seen="2026-11-30T06:00:00+00:00")]  # a backlog from an earlier week
+        with TemporaryDirectory() as tmp:
+            _, site = self.build(Path(tmp), items, [])
+            index = (site / "index.html").read_text()
+        self.assertIn("Week of December 14, 2026", index)
+        self.assertNotIn("Stories from", index)
 
     def test_unknown_tier_still_shows_the_story(self):
         with TemporaryDirectory() as tmp:
