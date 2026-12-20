@@ -1,15 +1,17 @@
 // This week: dates for the reader's own day, and new-since-last-visit markers.
 //
-// The page is built once each morning in UTC, so it carries absolute dates.
-// This script relabels them ("Today", "Yesterday", the highlighted day) from the
-// reader's local date, says when stories were last collected and warns when no
-// collection has succeeded for more than a day and a half.
+// The page carries absolute dates (UTC) from the time it was built; Pages can
+// rebuild it several times a day. This script relabels them ("Today",
+// "Yesterday", the highlighted day) from the reader's local date, says when
+// stories were last collected and warns when no collection has succeeded for
+// more than a day and a half.
 //
 // New markers: data-built is the collection time of the newest story on the page,
 // so each story is compared with the newest story the reader had already been
 // shown. The reader's clock and deploy timing do not matter, and a reload of the
-// same build keeps the markers. Uses localStorage only; if storage is blocked
-// the page keeps its default text and shows no markers.
+// same build keeps the markers. Markers use localStorage only; if storage is
+// blocked, the New status keeps its default text and no story is marked. The
+// date labels above do not use storage and still change.
 (function () {
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
