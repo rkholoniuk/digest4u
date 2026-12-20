@@ -97,12 +97,13 @@ Open <http://localhost:8000/>. Pages:
   Issues with tier metadata (**Tier** lines in the Markdown) open with **The
   week in 60 seconds**: 3–5 points written when the issue is built, from its
   Must read and worth-reading stories, or from its highest-ranked stories when
-  it has neither. Then
-  come **Must read** (the three highest-ranked stories rated relevant, as
-  cards; "Top story" when none is), the other relevant stories as a linked
-  headline and one sentence (by topic when a topic has several, otherwise
-  together under **Also worth reading**), **In brief** (one line each) and
-  **Shipped**, a table of GitHub releases and commits. Issues without tier
+  it has neither. Then come **Must read** (the highest-ranked stories rated
+  relevant, as cards; when there is none, the highest-ranked worth-reading
+  story opens the issue as **Top story**), the other relevant stories as a
+  linked headline and one sentence (a section per topic with several stories;
+  stories from the other topics share one section, **Also worth reading**, or
+  **Worth reading** when no topic has several), **In brief** (one line each)
+  and **Shipped**, a table of GitHub releases and commits. Issues without tier
   metadata keep the original layout: topic sections of full story cards.
 - **This week** (`live.html`): everything collected for the next issue,
   grouped by UTC day and rebuilt after every daily run. The page is built with
