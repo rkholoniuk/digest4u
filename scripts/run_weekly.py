@@ -134,7 +134,7 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     build_digest(analysis["items"], analysis["buckets"], brief_for(published), path, published)
     save_items(items)
     mark_built(edition)
-    print(f"Digest updated: {path.as_posix()} ({len(selected)} items)")
+    print(f"Digest updated: {path.as_posix()} ({len(selected)} items selected, {len(published)} published)")
     return path
 
 
