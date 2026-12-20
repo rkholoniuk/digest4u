@@ -37,6 +37,15 @@ class PipelineTest(unittest.TestCase):
         self._tmp = TemporaryDirectory()
         self._cwd = os.getcwd()
         os.chdir(self._tmp.name)
+        # No test may reach OpenAI, even when the developer has OPENAI_API_KEY set.
+        client = patch("scripts.summarize_openai.OpenAI")
+        self.addCleanup(lambda: self.assertFalse(client_mock.called, "a test called the OpenAI client"))
+        client_mock = client.start()
+        self.addCleanup(client.stop)
+        # Builds get no brief by default; the brief tests patch write_brief themselves.
+        brief = patch.object(run_weekly, "write_brief", return_value=[])
+        brief.start()
+        self.addCleanup(brief.stop)
 
     def tearDown(self):
         os.chdir(self._cwd)
