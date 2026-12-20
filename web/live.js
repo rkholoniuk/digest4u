@@ -59,18 +59,19 @@
   }
 
   // New since the last visit
-  var key = "agentWeekly:thisWeek";
-  var status = document.querySelector("[data-new-status]");
-  var built = status && status.getAttribute("data-built");
-  if (!built) return;
+  const key = "agentWeekly:thisWeek";
+  const EMPTY = "empty"; // stored for a visit to a page with no stories
+  const status = document.querySelector("[data-new-status]");
+  if (!status) return;
+  const built = status.getAttribute("data-built") || EMPTY;
 
-  var state = null;
+  let state = null;
   try {
     state = JSON.parse(localStorage.getItem(key) || "null");
   } catch (e) {
     state = null; // unreadable or blocked: treat as a first visit
   }
-  var baseline;
+  let baseline;
   if (state && state.built === built) {
     baseline = state.previous; // same build as last time: keep the same markers
   } else {
@@ -79,8 +80,10 @@
       localStorage.setItem(key, JSON.stringify({ built: built, previous: baseline || null }));
     } catch (e) { return; }
   }
-  var since = Date.parse(baseline || "");
-  if (!since) {
+  if (built === EMPTY) return; // nothing to mark; the visit is remembered
+  // Every story on the page arrived after a visit that found none.
+  const since = baseline === EMPTY ? -Infinity : Date.parse(baseline || "");
+  if (isNaN(since)) {
     status.textContent = "Stories that arrive after this visit will be marked New next time.";
     return;
   }
