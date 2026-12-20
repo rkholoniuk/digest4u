@@ -129,9 +129,8 @@ standard library.
 
 For GitHub Pages, select **Settings → Pages → Build and deployment → Source →
 GitHub Actions**. Once the changes are on `main`, the **Digest website**
-workflow can publish the site manually, after a successful **Digest pipeline**
-run, or after changes to the site or digest files on `main`. Only `_site/`
-is uploaded.
+workflow publishes the site on the triggers listed in
+`.github/workflows/pages.yml`, including a manual run. Only `_site/` is uploaded.
 
 Run the checks with `python3 -m unittest discover -s tests`. The pipeline tests
 are skipped unless `requirements.txt` is installed.
