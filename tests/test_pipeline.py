@@ -136,13 +136,23 @@ class PipelineTest(unittest.TestCase):
 
     def test_build_leaves_items_from_monday_itself_for_the_next_edition(self):
         _, store = self.run_collect([raw(1)])
-        store["mon"] = dict(store["id1"], id="mon", url="https://example.com/mon",
-                            first_seen="2026-12-21T06:00:00+00:00")  # the build run's own collect
-        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
-             patch("scripts.build_digest.iso_week_path", return_value=WEEK):
+        # W52 is published Monday, December 21: its cutoff is 00:00 UTC that day.
+        for key, seen in (("sun", "2026-12-20T23:59:59+00:00"), ("mon", "2026-12-21T00:00:00+00:00")):
+            store[key] = dict(store["id1"], id=key, url=f"https://example.com/{key}", first_seen=seen)
+        following = Path("digest/2026/2026-W53.md")
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
             run_weekly.build(store)
-        self.assertEqual({k: v["edition"] for k, v in load_items().items()}, {"id1": "2026-W52", "mon": None})
-        self.assertNotIn("/mon)", WEEK.read_text(encoding="utf-8"))
+        self.assertEqual({k: v["edition"] for k, v in load_items().items()},
+                         {"id1": "2026-W52", "sun": "2026-W52", "mon": None})
+        with patch.object(run_weekly, "iso_week_path", return_value=following):
+            run_weekly.build(store)
+        self.assertEqual({k: v["edition"] for k, v in load_items().items()},
+                         {"id1": "2026-W52", "sun": "2026-W52", "mon": "2026-W53"})
+        this_week, next_week = WEEK.read_text(encoding="utf-8"), following.read_text(encoding="utf-8")
+        self.assertIn("/sun)", this_week)
+        self.assertNotIn("/mon)", this_week)
+        self.assertIn("/mon)", next_week)
+        self.assertEqual(next_week.count("### ["), 1)
 
     def test_build_writes_the_brief_and_survives_its_failure(self):
         _, store = self.run_collect([raw(1), raw(2)])
