@@ -71,6 +71,10 @@ def story_lines(it: dict[str, Any]) -> list[str]:
     return lines
 
 
+def story_key(it: dict[str, Any]) -> tuple:
+    return it.get("id"), it.get("url")
+
+
 def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
                  brief: list[str] | None = None) -> Path:
     """Write this week's edition and point digest/README.md at it."""
@@ -86,8 +90,9 @@ def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, 
     if points:
         lines += ["## Brief", ""] + [f"- {b}" for b in points] + [""]
     for theme in topics:
-        members = {id(it) for it in buckets[theme]}
-        group = [it for it in published if id(it) in members]
+        # By story identity, not object identity: callers may pass copies in buckets.
+        members = {story_key(it) for it in buckets[theme]}
+        group = [it for it in published if story_key(it) in members]
         if not group:
             continue
         lines += [f"## {theme.upper()}", ""]

@@ -89,6 +89,17 @@ class DigestFormatTest(unittest.TestCase):
             path = self.write(Path(tmp), [plain], {"security": [plain]})
             self.assertIn("### [Plain title (v2)](https://example.com/2)", path.read_text())
 
+    def test_copied_bucket_entries_are_published(self):
+        items = [item(1, 3), item(2, 2, bucket="skills")]
+        buckets = {"security": [dict(items[0])], "skills": [dict(items[1])]}  # equal copies, not the same objects
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), items, buckets)
+            text = path.read_text()
+            _, stories = parse_edition(path)
+        self.assertIn("Included: 2", text)
+        self.assertEqual(sorted(s.title for s in stories), ["Story 1", "Story 2"])
+
+
 class SiteTest(unittest.TestCase):
     def build(self, root, items, brief, live_items=()):
         digest, web = root / "digest", root / "web"
