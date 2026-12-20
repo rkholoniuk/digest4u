@@ -180,6 +180,40 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(here.call_count + there.call_count, 1)
         self.assertEqual(WEEK.read_text(encoding="utf-8").count("### ["), 2)
 
+    def stored(self, n, relevance, title, hour, kind="article"):
+        return {"id": f"s{n}", "url": f"https://example.com/s{n}", "title": title, "kind": kind,
+                "relevance": relevance, "summary": f"S{n}", "edition": None,
+                "first_seen": f"2026-12-1{4 + hour // 24}T{hour % 24:02d}:00:00+00:00"}
+
+    def build_with_brief(self, store):
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "write_brief", return_value=["A", "B", "C"]) as brief:
+            run_weekly.build(store)
+        return brief
+
+    def test_brief_gets_the_top_ranked_stories_in_order_and_the_shipped_count(self):
+        store = {}
+        for n in range(4):  # relevance 3: three Must read, then the best Worth reading
+            store[f"s{n}"] = self.stored(n, 3, f"Security m{n}", hour=n)
+        for n in range(10, 22):  # relevance 2 in two topics, newest ranks first
+            store[f"s{n}"] = self.stored(n, 2, f"{'Payments' if n % 2 else 'Trading'} w{n}", hour=n)
+        store["s30"] = self.stored(30, 1, "Security low", hour=30)  # In brief
+        store["s31"] = self.stored(31, 3, "Release v1", hour=31, kind="release")  # Shipped
+        store["s32"] = self.stored(32, 3, "Commit x", hour=32, kind="commit")
+        stories, shipped = self.build_with_brief(store).call_args.args
+        self.assertEqual([it["id"] for it in stories],
+                         ["s3", "s2", "s1", "s0"] + [f"s{n}" for n in range(21, 13, -1)])  # 12 at most
+        self.assertEqual(shipped, 2)
+
+    def test_brief_uses_the_best_published_stories_when_nothing_is_relevant(self):
+        store = {"s1": self.stored(1, 3, "Release v1", hour=1, kind="release"),
+                 "s2": self.stored(2, 3, "Release v2", hour=2, kind="release"),
+                 "s3": self.stored(3, 0, "Unrelated", hour=3)}
+        stories, shipped = self.build_with_brief(store).call_args.args
+        self.assertEqual([it["id"] for it in stories], ["s2", "s1", "s3"])
+        self.assertEqual(shipped, 0)  # the releases are among the stories already
+        self.assertIn("## Brief\n\n- A\n- B\n- C", WEEK.read_text(encoding="utf-8"))
+
     def test_build_without_items_writes_nothing(self):
         with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
             self.assertIsNone(run_weekly.build({"x": {"id": "x", "edition": "2026-W50"}}))

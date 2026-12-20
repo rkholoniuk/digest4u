@@ -92,7 +92,8 @@ Open <http://localhost:8000/>. Pages:
   An issue is published on the Monday of its ISO week and holds the stories
   collected the Monday–Sunday before (UTC); the masthead and the archive show both dates.
   Issues built by this version open with **The week in 60 seconds**: 3–5
-  points written from the issue's top stories when the issue is built. Then
+  points written when the issue is built, from its Must read and worth-reading
+  stories, or from its highest-ranked stories when it has neither. Then
   come **Must read** (the three highest-ranked stories rated relevant, as
   cards; "Top story" when none is), the other relevant stories as a linked
   headline and one sentence (by topic when a topic has several, otherwise
@@ -113,8 +114,9 @@ Open <http://localhost:8000/>. Pages:
 Stories are ranked by the summarizer's 0–3 relevance rating, then score, then
 time collected. The tier rules and per-topic limits are in `assign_tiers` in
 `scripts/analyze.py`; stories over a topic's limits are left out of the issue.
-Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief; if writing it
-fails, the issue is published without one.
+Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
+has no brief only when writing it fails (no API key, an API error, or fewer than
+three usable points); the issue is then published without one.
 
 Fonts and cover art ship with the site. Building it requires only the Python
 standard library.

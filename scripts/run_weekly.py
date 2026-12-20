@@ -146,9 +146,11 @@ def brief_for(published: list[dict[str, Any]]) -> list[str] | None:
     ranked list from assign_tiers). None if it fails: an edition without a brief is
     better than no edition."""
     top = [it for it in published if it["tier"] in ("must", "worth")][:BRIEF_STORIES]
+    # A week of only releases or low-rated stories still gets a brief, from its best stories.
+    top = top or published[:BRIEF_STORIES]
     if not top:
         return None
-    shipped = sum(1 for it in published if it["tier"] == "shipped")
+    shipped = sum(1 for it in published if it["tier"] == "shipped" and not any(it is t for t in top))
     try:
         return write_brief(top, shipped)
     except Exception as exc:
