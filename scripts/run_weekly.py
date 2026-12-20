@@ -1,7 +1,8 @@
 """Run the digest pipeline.
 
     python scripts/run_weekly.py           # auto (the daily job): collect, then build this
-                                           # week's edition if it does not exist yet
+                                           # week's edition once per ISO week (an empty
+                                           # build counts)
     python scripts/run_weekly.py collect   # collect and summarize only
     python scripts/run_weekly.py build     # (re)build this week's edition from stored items
     python scripts/run_weekly.py all       # collect, then (re)build

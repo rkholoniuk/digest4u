@@ -24,7 +24,7 @@ pip install -r requirements.txt
 export OPENAI_API_KEY="sk-...."
 export OPENAI_MODEL="gpt-4o-mini"
 
-python scripts/run_weekly.py           # collect; build this week's edition if it has none
+python scripts/run_weekly.py           # collect; build this week's edition once per ISO week
 python scripts/run_weekly.py collect   # gather and summarize new items only
 python scripts/run_weekly.py build     # rebuild this week's edition from stored items
 python scripts/run_weekly.py all       # collect, then rebuild this week's edition
