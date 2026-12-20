@@ -146,7 +146,8 @@ footer span { font-size: 1.5rem } footer em { color: var(--muted) } footer a { f
 .week .today { color: var(--paper); background: var(--violet) }
 .new-status { margin-top: 18px; padding: 11px 14px; background: #eee8f5; color: #3b2867; font-size: 14px; font-weight: 550 }
 .stale { color: #3b2867; background: #eee8f5; padding: 1px 4px }
-.new-tag { color: var(--paper); background: var(--violet); padding: 3px 7px; border-radius: 2px }
+/* Negative block margins keep the metadata row's height, so adding the tag does not move the headline. */
+.new-tag { color: var(--paper); background: var(--violet); padding: 3px 7px; margin-block: -3px; border-radius: 2px }
 .empty { margin-top: 32px; color: var(--muted); max-width: 60ch }
 .note { margin: -6px 0 18px; color: var(--muted); font-size: 14px; max-width: 62ch }
 .day:first-of-type { margin-top: 26px }
