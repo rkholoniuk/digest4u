@@ -160,6 +160,26 @@ class PipelineTest(unittest.TestCase):
         self.assertNotIn("## Brief", text)
         self.assertEqual(text.count("### ["), 2)
 
+    def test_build_writes_the_week_it_selected_even_if_the_clock_moves_on(self):
+        _, store = self.run_collect([raw(1)])
+        later = Path("digest/2026/2026-W53.md")  # the clock crossed Monday during the brief request
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch("scripts.build_digest.iso_week_path", return_value=later):
+            self.assertEqual(run_weekly.build(store), WEEK)
+        self.assertTrue(WEEK.exists())
+        self.assertFalse(later.exists())
+        self.assertEqual(load_items()["id1"]["edition"], "2026-W52")
+
+    def test_build_ranks_the_edition_once(self):
+        from scripts import analyze, build_digest
+        _, store = self.run_collect([raw(1), raw(2)])
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "assign_tiers", wraps=analyze.assign_tiers) as here, \
+             patch.object(build_digest, "assign_tiers", wraps=analyze.assign_tiers) as there:
+            run_weekly.build(store)
+        self.assertEqual(here.call_count + there.call_count, 1)
+        self.assertEqual(WEEK.read_text(encoding="utf-8").count("### ["), 2)
+
     def test_build_without_items_writes_nothing(self):
         with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
             self.assertIsNone(run_weekly.build({"x": {"id": "x", "edition": "2026-W50"}}))

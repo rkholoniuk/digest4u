@@ -118,7 +118,8 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     next edition. Re-running in the same week rebuilds the edition with any of those
     earlier items it missed.
     """
-    edition = iso_week_path().stem
+    path = iso_week_path()  # once: the clock may pass Monday while the brief is written
+    edition = path.stem
     cutoff = date.fromisocalendar(int(edition[:4]), int(edition[-2:]), 1).isoformat()
     selected = [it for it in items.values() if it.get("edition") == edition
                 or (it.get("edition") is None and (it.get("first_seen") or "")[:10] < cutoff)]
@@ -129,7 +130,8 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     for it in selected:
         it["edition"] = edition
     analysis = analyze(selected)
-    path = build_digest(analysis["items"], analysis["buckets"], brief_for(analysis["items"]))
+    published = assign_tiers(analysis["items"])
+    build_digest(analysis["items"], analysis["buckets"], brief_for(published), path, published)
     save_items(items)
     mark_built(edition)
     print(f"Digest updated: {path.as_posix()} ({len(selected)} items)")
@@ -139,10 +141,10 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
 BRIEF_STORIES = 12
 
 
-def brief_for(items: list[dict[str, Any]]) -> list[str] | None:
-    """The 60-second brief, written from the edition's top stories. None if it fails:
-    an edition without a brief is better than no edition."""
-    published = assign_tiers(items)
+def brief_for(published: list[dict[str, Any]]) -> list[str] | None:
+    """The 60-second brief, written from the edition's top stories (`published` is the
+    ranked list from assign_tiers). None if it fails: an edition without a brief is
+    better than no edition."""
     top = [it for it in published if it["tier"] in ("must", "worth")][:BRIEF_STORIES]
     if not top:
         return None

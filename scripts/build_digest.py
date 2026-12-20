@@ -76,12 +76,15 @@ def story_key(it: dict[str, Any]) -> tuple:
 
 
 def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
-                 brief: list[str] | None = None) -> Path:
-    """Write this week's edition and point digest/README.md at it."""
-    p = iso_week_path()
+                 brief: list[str] | None = None, path: Path | None = None,
+                 published: list[dict[str, Any]] | None = None) -> Path:
+    """Write an edition (this week's unless `path` is given) and point digest/README.md at it.
+    `published` is the result of assign_tiers(items) when the caller already has it."""
+    p = path or iso_week_path()
     p.parent.mkdir(parents=True, exist_ok=True)
 
-    published = assign_tiers(items)
+    if published is None:
+        published = assign_tiers(items)
     topics = [t for t in TOPIC_ORDER if t in buckets] + sorted(set(buckets) - set(TOPIC_ORDER))
 
     lines = [f"# Weekly Agent Digest — {p.stem}", "",
