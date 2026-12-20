@@ -454,8 +454,8 @@ def live_page(live: dict) -> str:
     body += (f'<p class="new-status" data-new-status data-built="{escape(live["built"])}">'
              'Stories that arrive after your visit are marked New.</p>')
     if not live["items"]:
-        body += ('<p class="empty">Nothing collected yet this week. New stories arrive with the next '
-                 'morning run, around 06:00 UTC.</p>')
+        body += ('<p class="empty">Nothing collected yet this week. The pipeline collects once a day; '
+                 'stories appear here after a run finds them.</p>')
 
     for day_key, group in by_day.items():
         try:
