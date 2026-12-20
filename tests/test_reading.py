@@ -237,11 +237,18 @@ class SiteTest(unittest.TestCase):
 
     def test_unknown_tier_still_shows_the_story(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "e.md"
+            root = Path(tmp)
+            path = root / "digest/2026/2026-W51.md"
+            path.parent.mkdir(parents=True)
             path.write_text("## SECURITY\n### [Typo](https://example.org/t)\n- **Tier:** Must\n"
                             "### [Odd](https://example.org/o)\n- **Tier:** urgent\n- **Rank:** ²\n")
             _, stories = parse_edition(path)
+            (root / "web").mkdir()
+            build_site(root / "digest", root / "web", root / "_site", None, NOW)
+            html = (root / "_site/index.html").read_text()
         self.assertEqual([(s.tier, s.rank) for s in stories], [("must", 0), ("worth", 0)])
+        for title, url in (("Typo", "https://example.org/t"), ("Odd", "https://example.org/o")):
+            self.assertEqual(html.count(f'<a href="{url}">{title}</a>'), 1)
 
     def test_this_week_lists_unpublished_earlier_items_apart_and_escapes_links(self):
         live = [dict(item(4, 3, title="This week's"), edition=None, first_seen="2026-12-16T06:00:00+00:00"),
