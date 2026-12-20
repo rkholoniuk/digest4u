@@ -36,15 +36,16 @@ class TierTest(unittest.TestCase):
         self.assertEqual(tiers["i3"], "worth")  # migrated items have no rating
         self.assertEqual((tiers["i2"], tiers["i1"]), ("shipped", "shipped"))
 
-    def test_ties_break_by_relevance_then_newest_collected(self):
-        items = [item(1, 2, bucket="security", score=4.0, first_seen="2026-12-16T06:00:00+00:00"),
+    def test_relevance_outranks_score_and_ties_break_by_newest_collected(self):
+        # i1 has the highest score but the lowest relevance, so it still ranks last.
+        items = [item(1, 2, bucket="security", score=9.0, first_seen="2026-12-16T06:00:00+00:00"),
                  item(2, 3, bucket="other", score=4.0, first_seen="2026-12-15T06:00:00+00:00"),
                  item(3, 3, score=5.0, first_seen="2026-12-14T06:00:00+00:00", published="Wed, 16 Dec"),
                  item(4, 3, score=5.0, first_seen="2026-12-17T06:00:00+00:00", published="Fri, 18 Dec")]
         published = assign_tiers(items)
         self.assertEqual([it["id"] for it in published], ["i4", "i3", "i2", "i1"])
         self.assertEqual([it["rank"] for it in published], [1, 2, 3, 4])
-        self.assertEqual(published[3]["tier"], "worth")  # relevance 2 loses to relevance 3 on a tie
+        self.assertEqual(published[3]["tier"], "worth")  # relevance 2 loses to relevance 3
 
     def test_crowded_topic_spills_into_brief_and_then_drops(self):
         items = [item(100 - n, 2, score=100 - n) for n in range(MUST_READ + WORTH_PER_TOPIC + 12)]
