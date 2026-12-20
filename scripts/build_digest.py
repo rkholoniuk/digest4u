@@ -1,7 +1,7 @@
 """
 Build a weekly digest markdown file from analyzed items.
 
-Format (read back by scripts.build_site.parse_stories):
+Format (read back by scripts.build_site.parse_edition):
 
     # Weekly Agent Digest — 2026-W51
     **Scorecard:** ...
