@@ -13,14 +13,21 @@ Standard library only.
 """
 from __future__ import annotations
 
-import json
 import re
 import shutil
+import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
+
+if __package__ in (None, ""):
+    # Allow running as `python3 scripts/build_site.py`.
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    __package__ = "scripts"
+
+from .store import read_jsonl
 
 TOPIC_NAMES = {"Erc8004": "ERC-8004"}
 TIERS = ("must", "worth", "brief", "shipped")
@@ -364,11 +371,7 @@ def load_live(items_path: Path | None, now: datetime) -> dict:
     next_issue = week_start + timedelta(days=7)
     items = []
     if items_path and items_path.exists():
-        for line in items_path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                item = json.loads(line)
-                if item.get("edition") is None:
-                    items.append(item)
+        items = [item for item in read_jsonl(items_path) if item.get("edition") is None]
     items.sort(key=lambda it: (it.get("first_seen") or "", it.get("relevance") or 0), reverse=True)
     # Items from before this Monday are waiting for this week's issue (its build has not run
     # or failed); they are listed apart so they are not counted toward next Monday's issue.

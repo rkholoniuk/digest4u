@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from scripts.analyze import MUST_READ, WORTH_PER_TOPIC, assign_tiers
 from scripts.build_digest import build_digest
+from scripts.store import load_items, save_items
 from scripts.build_site import build_site, covered, first_sentence, parse_edition
 
 NOW = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)  # a Thursday
@@ -258,6 +259,17 @@ class SiteTest(unittest.TestCase):
         self.assertNotIn("javascript:", week)
         self.assertIn('data-built="2026-12-16T06:00:00+00:00"', week)  # newest story, not build time
         self.assertIn("2 stories collected", index)  # the banner leaves out last week's leftovers
+
+    def test_unicode_line_separators_inside_a_record_keep_the_store_readable(self):
+        record = dict(item(4, 3, title="Line\u2028separator\u2029title"), edition=None,
+                      first_seen="2026-12-16T06:00:00+00:00")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, site = self.build(root, [item(9, 3)], [])
+            save_items({record["id"]: record}, root / "items.jsonl")  # written as raw UTF-8
+            self.assertEqual(load_items(root / "items.jsonl")[record["id"]]["title"], record["title"])
+            build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW)
+            self.assertIn("Line\u2028separator", (site / "live.html").read_text())
 
     def test_this_week_without_items_says_so(self):
         with TemporaryDirectory() as tmp:
