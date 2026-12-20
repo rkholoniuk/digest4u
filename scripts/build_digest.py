@@ -20,11 +20,13 @@ Format (read back by scripts.build_site.parse_stories):
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .analyze import assign_tiers
+from .utils import clean_ws
 
 TOPIC_ORDER = ["erc8004", "market", "skills", "payments", "security", "trading",
                "research", "products", "cloud", "company news", "other"]
@@ -38,12 +40,19 @@ def iso_week_path(now: datetime | None = None) -> Path:
 
 
 def md_escape(s: str) -> str:
-    """Keep a value on one Markdown line."""
-    return (s or "").replace("\n", " ").strip()
+    """Keep a value on one Markdown line: every line separator becomes a space."""
+    return clean_ws(s)
+
+
+def link_label(s: str) -> str:
+    """A title as a Markdown link label: a backslash before \\ [ ] < and ` so a title
+    cannot close the label, start another link or open a code span.
+    scripts.build_site.parse_edition removes these backslashes."""
+    return re.sub(r"([\\\[\]<`])", r"\\\1", md_escape(s))
 
 
 def story_lines(it: dict[str, Any]) -> list[str]:
-    title = md_escape(it.get("title", "(untitled)"))
+    title = link_label(it.get("title", "(untitled)"))
     lines = [f"### [{title}]({it.get('url', '')})"]
     if it.get("tier"):
         lines.append(f"- **Tier:** {it['tier']}")

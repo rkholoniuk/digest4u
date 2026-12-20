@@ -1,6 +1,7 @@
 """Importance tiers, the 60-second brief, This week, and the pages that show them (stdlib only)."""
 from datetime import datetime, timezone
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -51,6 +52,42 @@ class TierTest(unittest.TestCase):
         self.assertEqual(counts, {"must": MUST_READ, "worth": WORTH_PER_TOPIC, "brief": 10})
         self.assertEqual(sum(1 for it in items if it["tier"] is None), 2)
 
+
+class DigestFormatTest(unittest.TestCase):
+    def write(self, root, items, buckets):
+        path = root / "digest/2026/2026-W51.md"
+        with patch("scripts.build_digest.iso_week_path", return_value=path), \
+             patch("scripts.build_digest.Path", side_effect=lambda p: root / p):
+            build_digest(items, buckets)
+        return path
+
+    def test_line_separators_in_fields_keep_the_edition_readable(self):
+        separators = "\r\x0b\x0c\x1c\x1d\x1e\x85  "
+        story = dict(item(1, 3), title=f"Split{separators}title", summary=f"One two",
+                     actions=["Act\rnow"])
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [story], {"security": [story]})
+            _, stories = parse_edition(path)
+        self.assertEqual([(s.title, s.summary, s.actions) for s in stories],
+                         [("Split title", "One two", ["Act now"])])
+
+    def test_title_cannot_replace_the_story_link(self):
+        title = "Fix [docs](https://evil.example/x) \\ <https://evil.example/y> `code`"
+        story = dict(item(1, 3), title=title)
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [story], {"security": [story]})
+            heading = next(line for line in path.read_text().splitlines() if line.startswith("### "))
+            _, stories = parse_edition(path)
+        # Markdown renderers see one link, to the canonical URL: brackets, autolinks and code are escaped.
+        unescaped = re.sub(r"\\.", "", heading)
+        self.assertEqual((unescaped.count("["), unescaped.count("]("), unescaped.count("<"), unescaped.count("`")),
+                         (1, 1, 0, 0))
+        self.assertTrue(heading.endswith("](https://example.com/1)"))
+        self.assertEqual((stories[0].title, stories[0].url), (title, "https://example.com/1"))
+        plain = dict(item(2, 3), title="Plain title (v2)")  # control: ordinary titles are unchanged
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [plain], {"security": [plain]})
+            self.assertIn("### [Plain title (v2)](https://example.com/2)", path.read_text())
 
 class SiteTest(unittest.TestCase):
     def build(self, root, items, brief, live_items=()):

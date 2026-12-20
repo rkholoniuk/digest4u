@@ -64,7 +64,9 @@ def parse_edition(path: Path) -> tuple[list[str], list[Story]]:
             match = re.fullmatch(r"### \[(.*)\]\((.*)\)", line)
             if not match or not topic:
                 raise ValueError(f"{path}: invalid story heading: {line}")
-            stories.append(Story(topic, *match.groups()))
+            title, url = match.groups()
+            # scripts.build_digest escapes \\ [ ] < and ` in titles with a backslash.
+            stories.append(Story(topic, re.sub(r"\\([\\\[\]<`])", r"\1", title), url))
         elif stories:
             for prefix, attr in fields.items():
                 if line.startswith(prefix):
