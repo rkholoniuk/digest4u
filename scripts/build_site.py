@@ -287,8 +287,9 @@ def live_banner(live: dict | None) -> str:
     if not live or not live["count"]:
         return ""
     n = live["count"]
+    state = "waiting" if live["pending"] else "collected so far"
     return (f'<a class="live-banner" href="live.html"><b>Next issue · {live["next"]}</b>'
-            f'<span>{n} {"story" if n == 1 else "stories"} collected so far</span>'
+            f'<span>{n} {"story" if n == 1 else "stories"} {state}</span>'
             '<span class="go" aria-hidden="true">→</span></a>')
 
 
@@ -384,20 +385,24 @@ def issue_page(issue: str, stories: list[Story], current: str, brief: list[str] 
 
 # ---- This week (live) ----
 
-def load_live(items_path: Path | None, now: datetime) -> dict:
-    """Items collected since the last edition, plus the dates the page shows."""
+def load_live(items_path: Path | None, now: datetime, editions: set[str] | frozenset = frozenset()) -> dict:
+    """Items not yet in an edition, plus the dates the page shows.
+    `editions` names the editions that exist, e.g. {"2026-W51"}."""
     week_start = (now - timedelta(days=now.weekday())).date()
-    next_issue = week_start + timedelta(days=7)
     items = []
     if items_path and items_path.exists():
         items = [item for item in read_jsonl(items_path) if item.get("edition") is None]
     items.sort(key=lambda it: (it.get("first_seen") or "", it.get("relevance") or 0), reverse=True)
-    # Items from before this Monday are waiting for this week's issue (its build has not run
-    # or failed); they are listed apart so they are not counted toward next Monday's issue.
+    # Items from before this Monday are listed apart. While this Monday's issue does not
+    # exist (its build is late or failed), they are its stories and it is the next issue.
     cutoff = week_start.isoformat()
     current = [it for it in items if (it.get("first_seen") or "")[:10] >= cutoff]
     earlier = [it for it in items if (it.get("first_seen") or "")[:10] < cutoff]
-    return {"items": current, "earlier": earlier, "count": len(current), "today": now.date(),
+    year, week, _ = now.isocalendar()
+    pending = bool(earlier) and f"{year}-W{week:02d}" not in editions
+    next_issue = week_start if pending else week_start + timedelta(days=7)
+    return {"items": current, "earlier": earlier, "pending": pending,
+            "count": len(earlier) if pending else len(current), "today": now.date(),
             # Newest story in this build: what "new since your last visit" compares against.
             # Not the build time, which can be later than a collect run still in progress.
             "built": max((it.get("first_seen") or "" for it in items), default=""),
@@ -435,7 +440,7 @@ def live_page(live: dict) -> str:
     n = live["count"]
     meta = f"""<div class="issue-meta"><b data-day-count>Day {day_number} of 7</b>
 <span>Next issue {escape(live["next"])}</span>
-<span>{n} {"story" if n == 1 else "stories"} so far</span></div>"""
+<span>{n} {"story" if n == 1 else "stories"} {"waiting" if live["pending"] else "so far"}</span></div>"""
     updated = (f'<span data-updated="{generated.isoformat(timespec="seconds")}">Updated {generated:%B} '
                f'{generated.day}, {generated:%H:%M} UTC.</span>')
     body = f"""<div class="masthead"><div><h1>This <em>Week</em></h1>
@@ -473,10 +478,16 @@ def live_page(live: dict) -> str:
         body += section + "</section>"
     if live["earlier"]:
         lines = "".join(render_line(item_story(it)) for it in live["earlier"])
-        body += (f'<section class="day"><h2 class="section-title">Waiting for the issue of {start:%B} {start.day} '
-                 f'{count_tag(len(live["earlier"]))}</h2><p class="note">Collected before Monday. They go into '
-                 f'the issue of Monday, {start:%B} {start.day}, which has not been published yet.</p>'
-                 f'<ul class="lines" role="list">{lines}</ul></section>')
+        if live["pending"]:
+            title = f"Waiting for the issue of {start:%B} {start.day}"
+            note = (f"Collected before Monday. They go into the issue of Monday, {start:%B} {start.day}, "
+                    "which has not been published yet.")
+        else:
+            title = "Not in an issue yet"
+            note = (f"Collected before Monday but not in the issue of Monday, {start:%B} {start.day}. "
+                    "The next build adds them.")
+        body += (f'<section class="day"><h2 class="section-title">{title} {count_tag(len(live["earlier"]))}</h2>'
+                 f'<p class="note">{note}</p><ul class="lines" role="list">{lines}</ul></section>')
     return page("This week", body, "live.html", "live.js")
 
 
@@ -487,7 +498,7 @@ def build_site(digest: Path, assets: Path, output: Path, items_path: Path | None
         raise ValueError(f"No weekly editions in {digest}")
     output.mkdir(parents=True, exist_ok=True)
     shutil.copytree(assets, output / "assets", dirs_exist_ok=True)
-    live = load_live(items_path, now or datetime.now(timezone.utc))
+    live = load_live(items_path, now or datetime.now(timezone.utc), {path.stem for path in paths})
     (output / "live.html").write_text(live_page(live), encoding="utf-8")
     archive = []
     for i, path in enumerate(paths):

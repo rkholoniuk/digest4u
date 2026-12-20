@@ -279,13 +279,32 @@ class SiteTest(unittest.TestCase):
             week = (site / "live.html").read_text()
             index = (site / "index.html").read_text()
         self.assertIn("2 stories so far", week)
-        waiting = week.index("Waiting for the issue of December 14")
+        # This Monday's issue exists, so the leftover is not waiting for it.
+        waiting = week.index("Not in an issue yet")
+        self.assertNotIn("has not been published", week)
         self.assertLess(week.index("This week&#x27;s"), waiting)
         self.assertGreater(week.index("Left over"), waiting)
         self.assertIn("Low &lt;i&gt;", week)
         self.assertNotIn("javascript:", week)
         self.assertIn('data-built="2026-12-16T06:00:00+00:00"', week)  # newest story, not build time
+        self.assertIn("Next issue · Monday, December 21", index)
         self.assertIn("2 stories collected", index)  # the banner leaves out last week's leftovers
+
+    def test_this_week_names_a_late_issue_as_the_next_one(self):
+        live = [dict(item(4, 3, title="This week's"), edition=None, first_seen="2026-12-16T06:00:00+00:00"),
+                dict(item(6, 3, title="Left over"), edition=None, first_seen="2026-12-10T06:00:00+00:00")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, site = self.build(root, [item(9, 3)], [], live)
+            path.unlink()  # Monday's build has not run: the latest issue is W50
+            build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW)
+            week = (site / "live.html").read_text()
+            index = (site / "index.html").read_text()
+        self.assertIn("Next issue · Monday, December 14</b><span>1 story waiting</span>", index)
+        self.assertIn("Next issue Monday, December 14", week)
+        self.assertIn("1 story waiting", week)
+        self.assertIn("Waiting for the issue of December 14", week)
+        self.assertIn("which has not been published yet", week)
 
     def test_unicode_line_separators_inside_a_record_keep_the_store_readable(self):
         record = dict(item(4, 3, title="Line\u2028separator\u2029title"), edition=None,
