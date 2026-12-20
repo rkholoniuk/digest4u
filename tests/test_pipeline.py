@@ -272,9 +272,14 @@ class PipelineTest(unittest.TestCase):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
              patch.object(so, "_ask", return_value='{"brief": ["  One\\n point ", "", "Two", "3", "4", "5", "6"]}'):
             self.assertEqual(so.write_brief([{"title": "T", "summary": "S"}]), ["One point", "Two", "3", "4", "5"])
+        for answer in ('{"brief": "not a list"}', '{"brief": [null, {"title": "Story"}, "One", "Two"]}',
+                       '{"brief": ["One", " ", "Two"]}'):
+            with self.subTest(answer=answer), patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+                 patch.object(so, "_ask", return_value=answer), self.assertRaises(ValueError):
+                so.write_brief([{"title": "T", "summary": "S"}])
         with patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
-             patch.object(so, "_ask", return_value='{"brief": "not a list"}'), self.assertRaises(ValueError):
-            so.write_brief([{"title": "T", "summary": "S"}])
+             patch.object(so, "_ask", return_value='{"brief": [null, 7, "One", "Two", "Three"]}'):
+            self.assertEqual(so.write_brief([{"title": "T", "summary": "S"}]), ["One", "Two", "Three"])
 
     def test_relevance_is_clamped_and_ranks_items(self):
         self.assertEqual([parse_relevance(v) for v in (5, -1, "2", None, "x")], [3, 0, 2, 1, 1])

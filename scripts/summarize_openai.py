@@ -118,8 +118,15 @@ Rules:
 """
 
 
+BRIEF_MIN, BRIEF_MAX = 3, 5
+
+
 def write_brief(stories: list[dict[str, Any]], shipped: int = 0, model: Optional[str] = None) -> list[str]:
-    """Return 3-5 brief points for the edition from its top stories."""
+    """Return 3-5 brief points for the edition from its top stories: the model's
+    non-empty string points, whitespace cleaned, at most 5.
+
+    Raises RuntimeError without OPENAI_API_KEY, ValueError when the answer has no list
+    or fewer than 3 usable points. API and JSON errors propagate."""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not set.")
@@ -132,4 +139,7 @@ def write_brief(stories: list[dict[str, Any]], shipped: int = 0, model: Optional
     points = data.get("brief") if isinstance(data, dict) else None
     if not isinstance(points, list):
         raise ValueError("brief response has no list")
-    return [clean_ws(str(p)) for p in points if clean_ws(str(p))][:5]
+    usable = [clean_ws(p) for p in points if isinstance(p, str) and clean_ws(p)]
+    if len(usable) < BRIEF_MIN:
+        raise ValueError(f"brief response has {len(usable)} usable points, needs {BRIEF_MIN}")
+    return usable[:BRIEF_MAX]
