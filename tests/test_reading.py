@@ -64,8 +64,8 @@ class DigestFormatTest(unittest.TestCase):
         return path
 
     def test_line_separators_in_fields_keep_the_edition_readable(self):
-        separators = "\r\x0b\x0c\x1c\x1d\x1e\x85  "
-        story = dict(item(1, 3), title=f"Split{separators}title", summary=f"One two",
+        separators = "\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+        story = dict(item(1, 3), title=f"Split{separators}title", summary="One\u2028two",
                      actions=["Act\rnow"])
         with TemporaryDirectory() as tmp:
             path = self.write(Path(tmp), [story], {"security": [story]})
