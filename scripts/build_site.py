@@ -2,9 +2,9 @@
 
 Pages:
   index.html          the latest edition, with a link to the week in progress
-  <issue>.html        every edition; editions from W51 on carry the brief,
-                      importance tiers and the Shipped table, older ones keep
-                      the original layout
+  <issue>.html        every edition; editions with tier metadata get the brief,
+                      importance tiers and the Shipped table, editions without
+                      it keep the original layout
   live.html           "This week": items collected since the last edition,
                       read from data/items.jsonl, with new-since-last-visit markers
   archive.html        all editions
@@ -41,7 +41,7 @@ class Story:
     summary: str = ""
     why: str = ""
     actions: list[str] = field(default_factory=list)
-    tier: str = ""  # must | worth | brief | shipped; empty in editions before W51
+    tier: str = ""  # must | worth | brief | shipped; empty in editions without tier metadata
     kind: str = ""  # release | commit for GitHub items
     seen: str = ""  # when the pipeline first saw it (ISO 8601)
     rank: int = 0  # position in the edition, 1 = most important; 0 when unknown

@@ -9,7 +9,7 @@ Format (read back by scripts.build_site.parse_stories):
     - One bullet per point
     ## SECURITY                    one section per topic
     ### [Title](url)
-    - **Tier:** must               must | worth | brief | shipped (absent in editions before W51)
+    - **Tier:** must               must | worth | brief | shipped (absent in older editions)
     - **Rank:** 1                  position in the whole edition, 1 = most important
     - **Kind:** release            only for GitHub releases and commits
     - **Seen:** 2026-12-14T06:00:00+00:00

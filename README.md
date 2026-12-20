@@ -94,15 +94,16 @@ Open <http://localhost:8000/>. Pages:
   The masthead and the archive show the issue date (see Digest output above).
   When every story in an issue was collected in the Monday–Sunday before it, they
   also show those days; otherwise they show "Week of" and the issue date.
-  Issues built by this version open with **The week in 60 seconds**: 3–5
-  points written when the issue is built, from its Must read and worth-reading
-  stories, or from its highest-ranked stories when it has neither. Then
+  Issues with tier metadata (**Tier** lines in the Markdown) open with **The
+  week in 60 seconds**: 3–5 points written when the issue is built, from its
+  Must read and worth-reading stories, or from its highest-ranked stories when
+  it has neither. Then
   come **Must read** (the three highest-ranked stories rated relevant, as
   cards; "Top story" when none is), the other relevant stories as a linked
   headline and one sentence (by topic when a topic has several, otherwise
   together under **Also worth reading**), **In brief** (one line each) and
-  **Shipped**, a table of GitHub releases and commits. Issues from before W51
-  keep their original layout.
+  **Shipped**, a table of GitHub releases and commits. Issues without tier
+  metadata keep the original layout: topic sections of full story cards.
 - **This week** (`live.html`): everything collected for the next issue,
   grouped by UTC day and rebuilt after every daily run. The page is built with
   absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
