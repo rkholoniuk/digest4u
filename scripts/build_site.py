@@ -2,11 +2,12 @@
 
 Pages:
   index.html          the latest edition, with a link to the week in progress
-  <issue>.html        every edition; editions with tier metadata get the brief,
-                      importance tiers and the Shipped table, editions without
-                      it keep the original layout
-  live.html           "This week": items collected since the last edition,
-                      read from data/items.jsonl, with new-since-last-visit markers
+  <issue>.html        every edition; editions with tier metadata get the tiered
+                      layout (importance tiers, plus the brief and the Shipped
+                      table when the edition has them), editions without it keep
+                      the original layout
+  live.html           "This week": items not yet assigned to an edition, read
+                      from data/items.jsonl, with new-since-last-visit markers
   archive.html        all editions
 
 Standard library only.
@@ -251,7 +252,7 @@ def long_date(day: date, year: bool = False) -> str:
 
 
 def covered(issue: str) -> str:
-    """The Monday–Sunday before the issue date: the days a build with the Monday cutoff collects."""
+    """The Monday–Sunday before the issue date, as a date range."""
     end = monday(issue) - timedelta(days=1)
     start = end - timedelta(days=6)
     if start.year != end.year:
