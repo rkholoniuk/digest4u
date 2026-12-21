@@ -1,5 +1,7 @@
 """Importance tiers, the 60-second brief, This week, and the pages that show them (stdlib only)."""
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
+import io
 import json
 import re
 from pathlib import Path
@@ -322,7 +324,10 @@ class SiteTest(unittest.TestCase):
         self.assertIn("2 stories so far", week)
         # This Monday's issue exists, so the leftover is not waiting for it.
         waiting = week.index("Not in an issue yet")
-        self.assertNotIn("has not been published", week)
+        self.assertNotIn("has not been built", week)
+        self.assertNotIn("Stories from this week", week)  # they are for the next issue, as the page says
+        self.assertIn("Collected before Monday and not in an issue yet. The next build considers them "
+                      "for its issue.", week)
         self.assertLess(week.index("This week&#x27;s"), waiting)
         self.assertGreater(week.index("Left over"), waiting)
         self.assertIn("Low &lt;i&gt;", week)
@@ -338,14 +343,19 @@ class SiteTest(unittest.TestCase):
             root = Path(tmp)
             path, site = self.build(root, [item(9, 3)], [], live)
             path.unlink()  # Monday's build has not run: the latest issue is W50
-            build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW)
+            with redirect_stdout(io.StringIO()) as log:
+                build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW)
             week = (site / "live.html").read_text()
             index = (site / "index.html").read_text()
         self.assertIn("Next issue · Monday, December 14</b><span>1 story waiting</span>", index)
         self.assertIn("Next issue Monday, December 14", week)
         self.assertIn("1 story waiting", week)
+        # This week's stories are not for the late issue but for the one after it.
+        self.assertIn("Stories not in an issue yet, newest first, by UTC day. Stories from this week "
+                      "are candidates for the issue of Monday, December 21.", week)
         self.assertIn("Waiting for the issue of December 14", week)
-        self.assertIn("which has not been published yet", week)
+        self.assertIn("They are candidates for the issue of Monday, December 14, which has not been built yet.", week)
+        self.assertIn("this week's page (2 stories)", log.getvalue())  # both groups on the page
 
     def test_this_week_does_not_wait_for_an_issue_whose_build_completed_empty(self):
         live = [dict(item(4, 3, title="This week's"), edition=None, first_seen="2026-12-16T06:00:00+00:00"),

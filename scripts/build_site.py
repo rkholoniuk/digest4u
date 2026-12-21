@@ -464,8 +464,12 @@ def live_page(live: dict) -> str:
     # live.js relabels this for the reader's time zone and warns when it is old.
     updated = (f' <span data-updated="{collected.isoformat(timespec="seconds")}">Last collected {collected:%B} '
                f'{collected.day}, {collected:%H:%M} UTC.</span>' if collected else "")
+    following = start + timedelta(days=7)
+    # While this Monday's issue is pending, this week's stories are for the issue after it.
+    after = (f" Stories from this week are candidates for the issue of {long_date(following)}."
+             if live["pending"] else "")
     body = f"""<div class="masthead"><div><h1>This <em>Week</em></h1>
-<p>Stories for the next issue, newest first, by UTC day.{updated}</p></div>{meta}</div>"""
+<p>Stories not in an issue yet, newest first, by UTC day.{after}{updated}</p></div>{meta}</div>"""
 
     by_day: dict[str, list[dict]] = {}
     for it in live["items"]:
@@ -501,12 +505,11 @@ def live_page(live: dict) -> str:
         lines = "".join(render_line(item_story(it)) for it in live["earlier"])
         if live["pending"]:
             title = f"Waiting for the issue of {start:%B} {start.day}"
-            note = (f"Collected before Monday. They go into the issue of Monday, {start:%B} {start.day}, "
-                    "which has not been published yet.")
+            note = (f"Collected before Monday. They are candidates for the issue of {long_date(start)}, "
+                    "which has not been built yet.")
         else:
             title = "Not in an issue yet"
-            note = (f"Collected before Monday but not in the issue of Monday, {start:%B} {start.day}. "
-                    "The next build adds them.")
+            note = "Collected before Monday and not in an issue yet. The next build considers them for its issue."
         body += (f'<section class="day"><h2 class="section-title">{title} {count_tag(len(live["earlier"]))}</h2>'
                  f'<p class="note">{note}</p><ul class="lines" role="list">{lines}</ul></section>')
     return page("This week", body, "live.html", "live.js")
@@ -542,7 +545,9 @@ def build_site(digest: Path, assets: Path, output: Path, items_path: Path | None
 <p>Browse all {len(paths)} weekly editions, newest first.</p></div></div>
 <ol class="archive">{''.join(archive)}</ol>"""
     (output / "archive.html").write_text(page("Issue archive", body, "archive.html"), encoding="utf-8")
-    print(f"Built {len(paths)} editions and this week's page ({live['count']} items) in {output}")
+    shown = len(live["items"]) + len(live["earlier"])
+    print(f"Built {len(paths)} editions and this week's page ({shown} {'story' if shown == 1 else 'stories'}) "
+          f"in {output}")
 
 
 if __name__ == "__main__":
