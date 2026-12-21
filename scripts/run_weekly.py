@@ -113,13 +113,13 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
 
 
 def build(items: dict[str, dict[str, Any]]) -> Path | None:
-    """Put every item collected before this Monday (00:00 UTC) and not yet in an edition
-    into this week's edition, and write it.
+    """Select this week's candidates, assign them to its edition, and write it.
 
-    An edition published on Monday holds the previous Monday–Sunday, as the site says.
-    Items collected on Monday itself, including by the run that builds, wait for the
-    next edition. Re-running in the same week rebuilds the edition with any of those
-    earlier items it missed.
+    Candidates are the items not yet in an edition that were collected before this
+    Monday (00:00 UTC), older backlog included, plus the items already assigned to
+    this week, so a rebuild keeps them and adds any earlier item it missed. Items
+    collected on Monday itself, including by the run that builds, wait for the next
+    edition. assign_tiers ranks the candidates and decides which are published.
     """
     path = iso_week_path()  # once: the clock may pass Monday while the brief is written
     edition = path.stem
