@@ -151,10 +151,11 @@ def linked_title(story: Story) -> str:
 
 def first_sentence(text: str) -> str:
     """The summary's first sentence; the whole summary when no safe break exists.
-    Initials ("The U.S.", "J.") and known abbreviations ("Inc.") do not end it; decimals
-    ("2.0") never match because a break needs a space after the stop."""
+    A sentence ends at ! or ? before any word, and at a full stop before a capital,
+    digit, quote or bracket. Initials ("The U.S.", "J.") and known abbreviations ("Inc.")
+    do not end it; decimals ("2.0") never match because a break needs a space after the stop."""
     text = text.strip()
-    for match in re.finditer(r"[.!?](?=\s+[A-Z\"“‘(])", text):
+    for match in re.finditer(r"[!?](?=\s+\S)|\.(?=\s+[A-Z0-9\"“‘(])", text):
         end = match.end()
         word = text[:end].rsplit(None, 1)[-1].lower()
         if word not in ABBREVIATIONS and not re.fullmatch(r"(?:[a-z]\.)+", word):
@@ -162,7 +163,8 @@ def first_sentence(text: str) -> str:
     return text
 
 
-ABBREVIATIONS = {"inc.", "ltd.", "corp.", "co.", "vs.", "e.g.", "i.e.", "etc.", "mr.", "ms.", "dr.", "st.", "no."}
+ABBREVIATIONS = {"inc.", "ltd.", "corp.", "co.", "vs.", "e.g.", "i.e.", "etc.", "mr.", "ms.", "dr.", "st.", "no.",
+                 "approx.", "fig.", "vol.", "pp."}
 
 
 def render_story(story: Story, lead: bool = False, topic: bool = False, heading: str = "") -> str:

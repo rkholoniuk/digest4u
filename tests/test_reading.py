@@ -277,6 +277,15 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(first_sentence("J. Smith ships v1.5 today. More later."), "J. Smith ships v1.5 today.")
         self.assertEqual(first_sentence("No full stop"), "No full stop")
 
+    def test_first_sentence_ends_before_a_number_and_after_an_exclamation(self):
+        self.assertEqual(first_sentence("It shipped. 20 teams upgraded."), "It shipped.")
+        self.assertEqual(first_sentence("The patch shipped! iOS users get the update today."), "The patch shipped!")
+        self.assertEqual(first_sentence("Is it ready? npm says yes."), "Is it ready?")
+        # Abbreviations before a number, and a full stop before a lowercase word, do not end it.
+        for text in ("Costs fell approx. 20 percent this year.", "See Fig. 3 for the setup.",
+                     "It ships with vol. 2 of the guide.", "It works with e.g. npm and pip."):
+            self.assertEqual(first_sentence(text), text)
+
     def test_issue_with_stories_from_other_weeks_does_not_claim_a_date_range(self):
         items = [item(9, 3, first_seen="2026-12-08T06:00:00+00:00"),
                  item(8, 2, first_seen="2026-11-30T06:00:00+00:00")]  # a backlog from an earlier week
