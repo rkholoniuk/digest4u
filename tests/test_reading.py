@@ -111,6 +111,16 @@ class DigestFormatTest(unittest.TestCase):
                          {"Story 1": "https://example.com/a%0A%0D%0B%0C%1C%1D%1E%C2%85%E2%80%A8%E2%80%A9b",
                           "Story 2": plain["url"]})
 
+    def test_stories_without_id_or_url_stay_in_their_own_topic(self):
+        first = dict(item(1, 3), url="")
+        second = dict(item(2, 2, bucket="skills"), url="")
+        del first["id"], second["id"]
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [first, second], {"security": [first], "skills": [second]})
+            _, stories = parse_edition(path)
+        self.assertEqual(sorted((s.topic, s.title) for s in stories),
+                         [("Security", "Story 1"), ("Skills", "Story 2")])
+
     def test_copied_bucket_entries_are_published(self):
         items = [item(1, 3), item(2, 2, bucket="skills")]
         buckets = {"security": [dict(items[0])], "skills": [dict(items[1])]}  # equal copies, not the same objects

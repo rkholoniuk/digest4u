@@ -86,6 +86,33 @@ def story_key(it: dict[str, Any]) -> tuple:
     return it.get("id"), it.get("url")
 
 
+def topic_groups(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
+                 published: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Each published story under the topic whose bucket lists it, once, in published order.
+    A bucket lists the story itself or an equal copy of it. Stories are matched first;
+    a copy then takes the first unplaced published story with its story_key, so stories
+    whose keys collide or are missing stay in their own topic."""
+    position = {id(it): n for n, it in enumerate(published)}
+    originals = {id(it) for it in items}
+    placed: set[int] = set()
+    groups: dict[str, list[int]] = {theme: [] for theme in buckets}
+
+    def place(theme: str, n: int | None) -> None:
+        if n is not None and n not in placed:
+            placed.add(n)
+            groups[theme].append(n)
+
+    for theme, members in buckets.items():
+        for it in members:
+            place(theme, position.get(id(it)))
+    for theme, members in buckets.items():
+        for it in members:
+            if id(it) not in originals:
+                place(theme, next((n for n, story in enumerate(published)
+                                   if n not in placed and story_key(story) == story_key(it)), None))
+    return {theme: [published[n] for n in sorted(ns)] for theme, ns in groups.items()}
+
+
 def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
                  brief: list[str] | None = None, path: Path | None = None,
                  published: list[dict[str, Any]] | None = None) -> Path:
@@ -103,10 +130,9 @@ def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, 
     points = [md_escape(b) for b in (brief or []) if md_escape(b)]
     if points:
         lines += ["## Brief", ""] + [f"- {b}" for b in points] + [""]
+    groups = topic_groups(items, buckets, published)
     for theme in topics:
-        # By story identity, not object identity: callers may pass copies in buckets.
-        members = {story_key(it) for it in buckets[theme]}
-        group = [it for it in published if story_key(it) in members]
+        group = groups[theme]
         if not group:
             continue
         lines += [f"## {theme.upper()}", ""]
