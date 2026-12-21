@@ -45,7 +45,8 @@ Everything the pipeline remembers lives in git as text:
 - `data/sources.json` — each source's last check, last success, item count and
   consecutive failures.
 - `data/pipeline.json` — the last week a build was attempted, so each week is
-  built once, by its first run, and the time of the last successful collection.
+  built once, by its first run, and `last_collect`: when a collection run last
+  read at least one source. Each source's own result is in `data/sources.json`.
 
 ## GitHub Actions setup
 
@@ -111,12 +112,11 @@ Open <http://localhost:8000/>. Pages:
   grouped by UTC day and rebuilt after every daily run. The page is built with
   absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
   day and "Last collected …" for the reader's own date and time zone. "Last
-  collected" is the last successful collection recorded in `data/pipeline.json`
-  (absent until one is recorded); after 36 hours without one the page says newer
-  stories may be missing. Stories that arrived after the version of the page a
-  reader last saw are marked New (remembered in that browser's localStorage
-  only). Stories collected before this Monday and in no issue yet are listed
-  apart. While this Monday's issue has not been built, they are its stories:
+  collected" is `last_collect` (see Data; absent until one is recorded); after
+  36 hours without one the page says newer stories may be missing. Stories
+  that arrived after the version of the page a reader last saw are marked New
+  (remembered in that browser's localStorage only). Stories collected before
+  this Monday and in no issue yet are listed apart. While this Monday's issue has not been built, they are its stories:
   this page and the homepage banner name it as the next issue and count them.
 - **Archive**.
 

@@ -87,14 +87,14 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual([(i["url"], i["published"]) for i in items],
                          [("https://example.com/a", "2026-12-14T10:00:00+00:00")])
 
-    def run_collect(self, found, summarize=None, store=None):
+    def run_collect(self, found, summarize=None, store=None, reports=None, now=NOW):
         store = {} if store is None else store
-        reports = [{"name": "Feed", "ok": True, "count": len(found), "error": ""}]
+        reports = reports or [{"name": "Feed", "ok": True, "count": len(found), "error": ""}]
         with patch.object(run_weekly, "collect_all", return_value=(found, reports)), \
              patch.object(run_weekly, "fetch_article_text", return_value=("text", "h")), \
              patch.object(run_weekly, "summarize_item", side_effect=summarize or (lambda **kw: dict(SUMMARY))), \
              patch.dict(os.environ, {"OPENAI_API_KEY": "test"}):
-            added = run_weekly.collect({"rss": []}, store, NOW)
+            added = run_weekly.collect({"rss": []}, store, now)
         return added, store
 
     def test_collect_stores_summaries_without_article_text_and_retries_failures(self):
@@ -115,6 +115,15 @@ class PipelineTest(unittest.TestCase):
     def test_collect_records_when_it_last_succeeded(self):
         self.run_collect([])  # nothing new is still a successful collection
         self.assertEqual(load_pipeline()["last_collect"], NOW.isoformat())
+
+    def test_collect_records_a_collection_only_when_a_source_answered(self):
+        self.run_collect([])
+        failed = [{"name": n, "ok": False, "count": 0, "error": "HTTP 503"} for n in ("Feed", "Repo")]
+        self.run_collect([], reports=failed, now=NOW + timedelta(days=2))
+        self.assertEqual(load_pipeline()["last_collect"], NOW.isoformat())
+        one_ok = [failed[0], {"name": "Repo", "ok": True, "count": 0, "error": ""}]
+        self.run_collect([], reports=one_ok, now=NOW + timedelta(days=3))
+        self.assertEqual(load_pipeline()["last_collect"], (NOW + timedelta(days=3)).isoformat())
 
     def test_collect_fails_when_every_summary_fails_or_key_is_missing(self):
         with self.assertRaises(RuntimeError):

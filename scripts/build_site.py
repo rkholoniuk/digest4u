@@ -395,7 +395,7 @@ def load_live(items_path: Path | None, now: datetime, editions: set[str] | froze
               pipeline_path: Path | None = None) -> dict:
     """Items not yet in an edition, plus the dates the page shows.
     `editions` names the editions that exist, e.g. {"2026-W51"}; pipeline_path is
-    data/pipeline.json, where run_weekly records the last successful collection."""
+    data/pipeline.json, where run_weekly.collect records last_collect."""
     week_start = (now - timedelta(days=now.weekday())).date()
     items = []
     if items_path and items_path.exists():
@@ -419,7 +419,7 @@ def load_live(items_path: Path | None, now: datetime, editions: set[str] | froze
 
 
 def last_collect(pipeline_path: Path | None) -> datetime | None:
-    """When collection last succeeded, or None when no success is recorded."""
+    """last_collect from data/pipeline.json (see run_weekly.collect), or None when none is recorded."""
     value = load_pipeline(pipeline_path).get("last_collect") if pipeline_path else None
     try:
         return datetime.fromisoformat(value).astimezone(timezone.utc) if value else None
