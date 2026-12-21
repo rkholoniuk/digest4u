@@ -5,8 +5,8 @@ A small, production-friendly pipeline that:
 2) deduplicates them and keeps only posts from the last 14 days it has not seen,
 3) fetches article text (used for the summary, never stored),
 4) summarizes each item once with OpenAI (Responses API), with a 0-3 relevance rating,
-5) builds the week's Markdown edition on the first run of each ISO week (normally Monday),
-   from everything collected before that Monday (00:00 UTC) since the last edition,
+5) builds the week's Markdown edition on the first run of each ISO week (normally Monday);
+   Digest output below says which items it takes,
 6) commits updates automatically via GitHub Actions.
 
 Collecting daily matters: busy feeds list only their latest posts. In December 2026
@@ -31,11 +31,12 @@ python scripts/run_weekly.py all       # collect, then rebuild this week's editi
 ```
 
 Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition's issue date is the
-Monday of its ISO week, even when the build runs later. An edition takes every
-stored item not yet in an edition that was collected before 00:00 UTC on its issue
-date: normally the Monday–Sunday before, plus any older item that no earlier
-edition took. Items from the issue date itself wait for the next edition. Building
-again in the same week adds any earlier item it missed.
+Monday of its ISO week, even when the build runs later. An edition's candidates
+are the stored items not yet in an edition that were collected before 00:00 UTC
+on its issue date: normally the Monday–Sunday before, plus any older item that no
+earlier edition took. The ranking (see Configuration) decides which candidates
+appear. Items from the issue date itself wait for the next edition. Building
+again in the same week adds any earlier item it missed to the candidates.
 
 ## Data
 
