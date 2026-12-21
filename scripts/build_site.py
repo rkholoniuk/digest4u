@@ -395,32 +395,35 @@ def load_live(items_path: Path | None, now: datetime, editions: set[str] | froze
               pipeline_path: Path | None = None) -> dict:
     """Items not yet in an edition, plus the dates the page shows.
     `editions` names the editions that exist, e.g. {"2026-W51"}; pipeline_path is
-    data/pipeline.json, where run_weekly.collect records last_collect."""
+    data/pipeline.json, where run_weekly records last_collect and last_build_week."""
     week_start = (now - timedelta(days=now.weekday())).date()
+    state = load_pipeline(pipeline_path) if pipeline_path else {}
     items = []
     if items_path and items_path.exists():
         items = [item for item in read_jsonl(items_path) if item.get("edition") is None]
     items.sort(key=lambda it: (it.get("first_seen") or "", it.get("relevance") or 0), reverse=True)
-    # Items from before this Monday are listed apart. While this Monday's issue does not
-    # exist (its build is late or failed), they are its stories and it is the next issue.
+    # Items from before this Monday are listed apart. While this Monday's issue has not
+    # been built (its build is late or failed; see run_weekly.needs_build), they are its
+    # candidates and it is the next issue.
     cutoff = week_start.isoformat()
     current = [it for it in items if (it.get("first_seen") or "")[:10] >= cutoff]
     earlier = [it for it in items if (it.get("first_seen") or "")[:10] < cutoff]
     year, week, _ = now.isocalendar()
-    pending = bool(earlier) and f"{year}-W{week:02d}" not in editions
+    this_week = f"{year}-W{week:02d}"
+    pending = bool(earlier) and this_week not in editions and state.get("last_build_week") != this_week
     next_issue = week_start if pending else week_start + timedelta(days=7)
     return {"items": current, "earlier": earlier, "pending": pending,
             "count": len(earlier) if pending else len(current), "today": now.date(),
             # Newest story in this build: what "new since your last visit" compares against.
             # Not the build time, which can be later than a collect run still in progress.
             "built": max((it.get("first_seen") or "" for it in items), default=""),
-            "week_start": week_start, "collected": last_collect(pipeline_path),
+            "week_start": week_start, "collected": last_collect(state),
             "next": long_date(next_issue)}
 
 
-def last_collect(pipeline_path: Path | None) -> datetime | None:
+def last_collect(state: dict) -> datetime | None:
     """last_collect from data/pipeline.json (see run_weekly.collect), or None when none is recorded."""
-    value = load_pipeline(pipeline_path).get("last_collect") if pipeline_path else None
+    value = state.get("last_collect")
     try:
         return datetime.fromisoformat(value).astimezone(timezone.utc) if value else None
     except (TypeError, ValueError):

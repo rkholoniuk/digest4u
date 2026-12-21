@@ -347,6 +347,22 @@ class SiteTest(unittest.TestCase):
         self.assertIn("Waiting for the issue of December 14", week)
         self.assertIn("which has not been published yet", week)
 
+    def test_this_week_does_not_wait_for_an_issue_whose_build_completed_empty(self):
+        live = [dict(item(4, 3, title="This week's"), edition=None, first_seen="2026-12-16T06:00:00+00:00"),
+                dict(item(6, 3, title="Left over"), edition=None, first_seen="2026-12-10T06:00:00+00:00")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, site = self.build(root, [item(9, 3)], [], live)
+            path.unlink()  # Monday's build completed with no items, so it wrote no edition
+            (root / "pipeline.json").write_text(json.dumps({"last_build_week": "2026-W51"}))
+            build_site(root / "digest", root / "web", site, root / "items.jsonl", NOW, root / "pipeline.json")
+            week = (site / "live.html").read_text()
+            index = (site / "index.html").read_text()
+        self.assertIn("Next issue · Monday, December 21", index)
+        self.assertIn("Next issue Monday, December 21", week)
+        self.assertNotIn("December 14", index[index.index("live-banner"):])
+        self.assertNotIn("waiting", week)
+
     def test_unicode_line_separators_inside_a_record_keep_the_store_readable(self):
         record = dict(item(4, 3, title="Line\u2028separator\u2029title"), edition=None,
                       first_seen="2026-12-16T06:00:00+00:00")
