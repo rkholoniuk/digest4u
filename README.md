@@ -85,7 +85,8 @@ limit are left out of the issue.
 ## Notes
 
 - This project uses the OpenAI API key.
-- Each URL is summarized once, so collecting daily costs the same as weekly.
+- Stored items are not summarized again: each run summarizes only the items it
+  has not stored yet.
 
 ## Digest website
 
