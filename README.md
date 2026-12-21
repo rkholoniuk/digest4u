@@ -42,7 +42,9 @@ again in the same week adds any earlier item it missed to the candidates.
 
 Everything the pipeline remembers lives in git as text:
 
-- `data/items.jsonl` — one summarized item per line, with the edition it went into.
+- `data/items.jsonl` — one summarized item per line, with the edition it is
+  assigned to. Every candidate of an edition is assigned to it, also when the
+  ranking leaves it out of the issue.
 - `data/sources.json` — each source's last check, last success, item count and
   consecutive failures.
 - `data/pipeline.json` — the last week a build was attempted, so each week is
@@ -74,8 +76,9 @@ Posts without a readable date are treated as new.
 Stories are grouped by topic using terms in the headline, then by known
 publisher sections or repositories. Unmatched stories appear under Other.
 `rank_key` in `scripts/analyze.py` ranks the stories, and `assign_tiers` there
-sorts them into tiers and holds the per-topic limits; stories over a limit are
-left out of the issue.
+sorts them into tiers and holds the per-topic limits. A story over its topic's
+worth-reading limit moves to In brief; stories over the In brief or Shipped
+limit are left out of the issue.
 
 ## Notes
 
