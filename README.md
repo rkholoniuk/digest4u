@@ -47,9 +47,11 @@ Everything the pipeline remembers lives in git as text:
   ranking leaves it out of the issue.
 - `data/sources.json` — each source's last check, last success, item count and
   consecutive failures.
-- `data/pipeline.json` — the last week a build was attempted, so each week is
-  built once, by its first run, and `last_collect`: when a collection run last
-  read at least one source. Each source's own result is in `data/sources.json`.
+- `data/pipeline.json` — `last_build_week`: the last week whose build
+  completed, also when it found no items. `auto` builds a week only while that
+  week has no edition and is not `last_build_week`, so a build that fails runs
+  again on the next day. `last_collect`: when a collection run last read at
+  least one source. Each source's own result is in `data/sources.json`.
 
 ## GitHub Actions setup
 
