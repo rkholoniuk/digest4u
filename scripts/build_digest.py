@@ -24,6 +24,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from .analyze import assign_tiers
 from .utils import clean_ws
@@ -51,9 +52,15 @@ def link_label(s: str) -> str:
     return re.sub(r"([\\\[\]<`])", r"\\\1", md_escape(s))
 
 
+def link_destination(url: str) -> str:
+    """A URL that stays on the heading's line: the line separators that str.splitlines()
+    honours are percent-encoded."""
+    return re.sub(r"[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", lambda m: quote(m.group()), url)
+
+
 def story_lines(it: dict[str, Any]) -> list[str]:
     title = link_label(it.get("title", "(untitled)"))
-    lines = [f"### [{title}]({it.get('url', '')})"]
+    lines = [f"### [{title}]({link_destination(it.get('url', ''))})"]
     if it.get("tier"):
         lines.append(f"- **Tier:** {it['tier']}")
         lines.append(f"- **Rank:** {it['rank']}")
