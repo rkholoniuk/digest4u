@@ -105,10 +105,10 @@ Open <http://localhost:8000/>. Pages:
   When every story in an issue was collected in the Monday–Sunday before it, they
   also show those days; otherwise they show "Week of" and the issue date.
   Issues with tier metadata (**Tier** lines in the Markdown) open with **The
-  week in 60 seconds**: 3–5 points written when the issue is built, from its
-  Must read and worth-reading stories, or from its highest-ranked stories when
-  it has neither. Then come **Must read** (the highest-ranked stories rated
-  relevant, as cards; when there is none, the highest-ranked worth-reading
+  week in 60 seconds**: a short list of points written when the issue is
+  built, from its Must read and worth-reading stories, or from its
+  highest-ranked stories when it has neither. Then come **Must read** (the
+  highest-ranked stories rated relevant, as cards; when there is none, the highest-ranked worth-reading
   story opens the issue as **Top story**), the other relevant stories as a
   linked headline and one sentence (a section per topic with several stories;
   stories from the other topics share one section, **Also worth reading**, or
@@ -131,8 +131,9 @@ Open <http://localhost:8000/>. Pages:
 - **Archive**.
 
 Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
-has no brief only when writing it fails (no API key, an API error, or fewer than
-three usable points); the issue is then published without one.
+has no brief only when writing it fails (no API key, an API error, or too few
+usable points; see `write_brief` in `scripts/summarize_openai.py`); the issue is
+then published without one.
 
 Fonts and cover art ship with the site. Building it requires only the Python
 standard library.
