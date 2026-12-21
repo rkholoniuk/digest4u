@@ -119,8 +119,9 @@ Open <http://localhost:8000/>. Pages:
   UTC day and rebuilt after every daily run. The page is built with
   absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
   day and "Last collected …" for the reader's own date and time zone. "Last
-  collected" is `last_collect` (see Data; absent until one is recorded); after
-  36 hours without one the page says newer stories may be missing. Stories
+  collected" is `last_collect` (see Data; absent until one is recorded); when
+  it is old (`STALE_HOURS` in `web/live.js`), the page says newer stories may be
+  missing. Stories
   that arrived after the version of the page a reader last saw are marked New
   (remembered in that browser's localStorage only). Stories collected before
   this Monday and in no issue yet are listed apart. While this Monday's issue

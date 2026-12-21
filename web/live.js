@@ -3,8 +3,7 @@
 // The page carries absolute dates (UTC) from the time it was built; Pages can
 // rebuild it several times a day. This script relabels them ("Today",
 // "Yesterday", the highlighted day) from the reader's local date, says when a
-// collection last read a source and warns when no source has been read for
-// more than a day and a half.
+// collection last read a source and warns when that is more than STALE_HOURS ago.
 //
 // New markers: data-built is the collection time of the newest story on the page,
 // so each story is compared with the newest story the reader had already been
@@ -45,10 +44,11 @@
   });
 
   // When a collection last read a source (absent until the pipeline records one)
+  const STALE_HOURS = 36;
   const updated = document.querySelector("[data-updated]");
   const collected = updated && new Date(updated.getAttribute("data-updated"));
   if (collected && !isNaN(collected)) {
-    const stale = now - collected > 36 * 3600 * 1000;
+    const stale = now - collected > STALE_HOURS * 3600 * 1000;
     const when = collected.toLocaleString(undefined, stale
       ? { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }
       : { weekday: "long", hour: "numeric", minute: "2-digit" });
