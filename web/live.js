@@ -35,7 +35,7 @@
       cell.removeAttribute("aria-current");
     }
   });
-  // A page from an earlier week (the morning update has not run yet) has no "today".
+  // No day in the strip is the reader's today (the page is for another week): hide the day count.
   if (cells.length && !inWeek && dayCount) dayCount.hidden = true;
   document.querySelectorAll(".day h2 time[datetime]").forEach(function (time) {
     const day = time.getAttribute("datetime");
