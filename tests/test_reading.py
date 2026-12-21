@@ -91,6 +91,15 @@ class DigestFormatTest(unittest.TestCase):
             path = self.write(Path(tmp), [plain], {"security": [plain]})
             self.assertIn("### [Plain title (v2)](https://example.com/2)", path.read_text())
 
+    def test_titles_in_editions_from_the_earlier_writer_keep_their_backslashes(self):
+        # The earlier writer did not escape titles, so a backslash there is part of the title.
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "2026-W50.md"
+            path.write_text("# Weekly Agent Digest — 2026-W50\n\n## SECURITY\n\n"
+                            "### [Escape \\[brackets\\] with \\\\ in C:\\`code`](https://example.org/a)\n")
+            _, stories = parse_edition(path)
+        self.assertEqual(stories[0].title, "Escape \\[brackets\\] with \\\\ in C:\\`code`")
+
     def test_line_separators_in_a_url_keep_the_heading_on_one_line(self):
         separators = "\n\r\x0b\x0c\x1c\x1d\x1e\x85  "
         story = dict(item(1, 3), url=f"https://example.com/a{separators}b")

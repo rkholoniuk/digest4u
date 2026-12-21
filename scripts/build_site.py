@@ -27,6 +27,7 @@ if __package__ in (None, ""):
     sys.path.append(str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
+from .build_digest import TITLES_ESCAPED
 from .store import load_pipeline, read_jsonl
 
 TOPIC_NAMES = {"Erc8004": "ERC-8004"}
@@ -57,11 +58,13 @@ def parse_edition(path: Path) -> tuple[list[str], list[Story]]:
     brief: list[str] = []
     stories: list[Story] = []
     topic = ""
-    in_brief = False
+    in_brief = escaped = False
     fields = {"- **Summary:** ": "summary", "- **Why it matters:** ": "why",
               "- **Tier:** ": "tier", "- **Kind:** ": "kind", "- **Seen:** ": "seen"}
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("## "):
+        if line.strip() == TITLES_ESCAPED:
+            escaped = True
+        elif line.startswith("## "):
             in_brief = line[3:].strip().lower() == "brief"
             topic = "" if in_brief else topic_name(line[3:])
         elif in_brief:
@@ -72,8 +75,9 @@ def parse_edition(path: Path) -> tuple[list[str], list[Story]]:
             if not match or not topic:
                 raise ValueError(f"{path}: invalid story heading: {line}")
             title, url = match.groups()
-            # scripts.build_digest escapes \\ [ ] < and ` in titles with a backslash.
-            stories.append(Story(topic, re.sub(r"\\([\\\[\]<`])", r"\1", title), url))
+            if escaped:  # scripts.build_digest.link_label put a backslash before \\ [ ] < and `
+                title = re.sub(r"\\([\\\[\]<`])", r"\1", title)
+            stories.append(Story(topic, title, url))
         elif stories:
             for prefix, attr in fields.items():
                 if line.startswith(prefix):

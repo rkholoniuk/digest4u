@@ -4,6 +4,7 @@ Build a weekly digest markdown file from analyzed items.
 Format (read back by scripts.build_site.parse_edition):
 
     # Weekly Agent Digest — 2026-W51
+    <!-- titles: escaped -->       TITLES_ESCAPED: titles are escaped (absent in older editions)
     **Scorecard:** ...
     ## Brief                       optional, the 60-second brief
     - One bullet per point
@@ -29,6 +30,9 @@ from urllib.parse import quote
 from .analyze import assign_tiers
 from .utils import clean_ws
 
+# Marks an edition whose link labels are escaped by link_label (an HTML comment: GitHub hides it).
+TITLES_ESCAPED = "<!-- titles: escaped -->"
+
 TOPIC_ORDER = ["erc8004", "market", "skills", "payments", "security", "trading",
                "research", "products", "cloud", "company news", "other"]
 
@@ -48,7 +52,7 @@ def md_escape(s: str) -> str:
 def link_label(s: str) -> str:
     """A title as a Markdown link label: a backslash before \\ [ ] < and ` so a title
     cannot close the label, start another link or open a code span.
-    scripts.build_site.parse_edition removes these backslashes."""
+    scripts.build_site.parse_edition removes these backslashes in editions marked TITLES_ESCAPED."""
     return re.sub(r"([\\\[\]<`])", r"\\\1", md_escape(s))
 
 
@@ -94,7 +98,7 @@ def build_digest(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, 
         published = assign_tiers(items)
     topics = [t for t in TOPIC_ORDER if t in buckets] + sorted(set(buckets) - set(TOPIC_ORDER))
 
-    lines = [f"# Weekly Agent Digest — {p.stem}", "",
+    lines = [f"# Weekly Agent Digest — {p.stem}", "", TITLES_ESCAPED, "",
              f"**Scorecard:** New items: {len(items)} | Included: {len(published)} | Clusters: {len(buckets)}", ""]
     points = [md_escape(b) for b in (brief or []) if md_escape(b)]
     if points:
