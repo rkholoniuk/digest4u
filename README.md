@@ -125,7 +125,8 @@ Open <http://localhost:8000/>. Pages:
   has several. Issues without tier metadata keep the original layout: topic
   sections of full story cards.
 - **This week** (`live.html`): the stories not in an issue yet, grouped by
-  UTC day and rebuilt after every daily run. The page is built with
+  UTC day. It is rebuilt with the site; `.github/workflows/pages.yml` sets
+  when. The page is built with
   absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
   day and "Last collected …" for the reader's own date and time zone. "Last
   collected" is `last_collect` (see Data; absent until one is recorded); when
