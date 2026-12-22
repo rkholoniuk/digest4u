@@ -288,6 +288,11 @@ class SiteTest(unittest.TestCase):
                      "It ships with vol. 2 of the guide.", "It works with e.g. npm and pip."):
             self.assertEqual(first_sentence(text), text)
 
+    def test_first_sentence_ends_after_a_closing_quote_and_not_after_a_month(self):
+        self.assertEqual(first_sentence("“It shipped.” Teams can upgrade."), "“It shipped.”")
+        self.assertEqual(first_sentence('He said "done." Then it shipped.'), 'He said "done."')
+        self.assertEqual(first_sentence("The rollout starts on Dec. 21. More later."), "The rollout starts on Dec. 21.")
+
     def test_issue_with_stories_from_other_weeks_does_not_claim_a_date_range(self):
         items = [item(9, 3, first_seen="2026-12-08T06:00:00+00:00"),
                  item(8, 2, first_seen="2026-11-30T06:00:00+00:00")]  # a backlog from an earlier week
