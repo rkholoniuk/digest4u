@@ -15,6 +15,7 @@ if DEPS:
     from scripts import collect as collect_mod
     from scripts import run_weekly
     from scripts.analyze import score_item
+    from scripts.build_site import parse_stories
     from scripts.health import FAIL_AFTER, broken, update_health
     from scripts.store import load_items, load_pipeline, save_items
     from scripts.summarize_openai import parse_relevance
@@ -237,6 +238,14 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual([it["id"] for it in stories], ["s2", "s1", "s3"])
         self.assertEqual(shipped, 0)  # the releases are among the stories already
         self.assertIn("## Brief\n\n- A\n- B\n- C", WEEK.read_text(encoding="utf-8"))
+
+    def test_build_publishes_a_stored_item_without_a_url(self):
+        _, store = self.run_collect([raw(1)])
+        del store["id1"]["url"]
+        save_items(store)  # stores the missing URL as null
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertEqual(run_weekly.build(load_items()), WEEK)
+        self.assertEqual([(s.title, s.url) for s in parse_stories(WEEK)], [("Post 1", "")])
 
     def test_build_without_items_writes_nothing(self):
         with patch.object(run_weekly, "iso_week_path", return_value=WEEK):

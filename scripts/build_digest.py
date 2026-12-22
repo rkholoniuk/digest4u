@@ -64,7 +64,7 @@ def link_destination(url: str) -> str:
 
 def story_lines(it: dict[str, Any]) -> list[str]:
     title = link_label(it.get("title", "(untitled)"))
-    lines = [f"### [{title}]({link_destination(it.get('url', ''))})"]
+    lines = [f"### [{title}]({link_destination(it.get('url') or '')})"]  # save_items stores a missing URL as null
     if it.get("tier"):
         lines.append(f"- **Tier:** {it['tier']}")
         lines.append(f"- **Rank:** {it['rank']}")
