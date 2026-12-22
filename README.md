@@ -51,9 +51,10 @@ Everything the pipeline remembers lives in git as text:
   completed, also when it found no items. `auto` builds a week only while that
   week has no edition file and is not `last_build_week`. A build saves the
   items before it writes the edition file, so a build that fails before the
-  file exists runs again on the next day. `last_collect`: when a collection run
-  last read at least one source. Each source's own result is in
-  `data/sources.json`.
+  file exists runs again on the next day. `last_collect`: the start time of the
+  last collection run that read at least one source and finished. A run that
+  stops with an error (no API key, or every summary failed) leaves it
+  unchanged. Each source's own result is in `data/sources.json`.
 
 ## GitHub Actions setup
 
