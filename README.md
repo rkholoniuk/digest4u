@@ -110,17 +110,20 @@ Open <http://localhost:8000/>. Pages:
   The masthead and the archive show the issue date (see Digest output above).
   When every story in an issue was collected in the Monday–Sunday before it, they
   also show those days; otherwise they show "Week of" and the issue date.
-  Issues with tier metadata (**Tier** lines in the Markdown) open with **The
-  week in 60 seconds**: a short list of points written when the issue is
-  built, from its Must read and worth-reading stories, or from its
-  highest-ranked stories when it has neither. Then come **Must read** (the
-  highest-ranked stories rated relevant, as cards; when there is none, the highest-ranked worth-reading
-  story opens the issue as **Top story**), the other relevant stories as a
-  linked headline and one sentence (a section per topic with several stories;
-  stories from the other topics share one section, **Also worth reading**, or
-  **Worth reading** when no topic has several), **In brief** (one line each)
-  and **Shipped**, a table of GitHub releases and commits. Issues without tier
-  metadata keep the original layout: topic sections of full story cards.
+  Issues with tier metadata (**Tier** lines in the Markdown) show these
+  sections in this order, each only when the issue has content for it:
+  **The week in 60 seconds** (the brief, which opens the issue when it is
+  available: a short list of points written when the issue is built, from its
+  Must read and worth-reading stories, or from its highest-ranked stories when
+  it has neither), **Must read** (the highest-ranked stories rated relevant, as
+  cards), the other relevant stories as a linked headline and one sentence,
+  **In brief** (one line each) and **Shipped** (a table of GitHub releases and
+  commits). When an issue has no Must read story, its highest-ranked
+  worth-reading story takes that place as **Top story**. A topic with several
+  worth-reading stories gets its own section. Stories from the other topics
+  share one section, **Also worth reading**, or **Worth reading** when no topic
+  has several. Issues without tier metadata keep the original layout: topic
+  sections of full story cards.
 - **This week** (`live.html`): the stories not in an issue yet, grouped by
   UTC day and rebuilt after every daily run. The page is built with
   absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
