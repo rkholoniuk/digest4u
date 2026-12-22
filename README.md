@@ -32,11 +32,13 @@ python scripts/run_weekly.py all       # collect, then rebuild this week's editi
 
 Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition's issue date is the
 Monday of its ISO week, even when the build runs later. An edition's candidates
-are the stored items not yet in an edition that were collected before 00:00 UTC
-on its issue date: normally the Monday–Sunday before, plus any older item that no
-earlier edition took. The ranking (see Configuration) decides which candidates
-appear. Items from the issue date itself wait for the next edition. Building
-again in the same week adds any earlier item it missed to the candidates.
+are the items already assigned to it, plus the stored items not yet in an
+edition that were collected before 00:00 UTC on its issue date: normally the
+Monday–Sunday before, plus any older item that no earlier edition took. The
+ranking (see Configuration) decides which candidates appear. Items from the
+issue date itself wait for the next edition. Building again in the same week
+ranks all candidates again, so a story already in the edition can change rank
+or drop out, and an earlier item the first build missed can join.
 
 ## Data
 
