@@ -4,12 +4,12 @@ Build a weekly digest markdown file from analyzed items.
 Format (read back by scripts.build_site.parse_edition):
 
     # Weekly Agent Digest — 2026-W51
-    <!-- titles: escaped -->       TITLES_ESCAPED: titles are escaped (absent in older editions)
+    <!-- titles: escaped -->       TITLES_ESCAPED: titles and URLs are escaped (absent in older editions)
     **Scorecard:** ...
     ## Brief                       optional, the 60-second brief
     - One bullet per point
     ## SECURITY                    one section per topic
-    ### [Title](url)
+    ### [Title](<url>)
     - **Tier:** must               must | worth | brief | shipped (absent in older editions)
     - **Rank:** 1                  position in the whole edition, 1 = most important
     - **Kind:** release            only for GitHub releases and commits
@@ -30,7 +30,7 @@ from urllib.parse import quote
 from .analyze import assign_tiers
 from .utils import clean_ws
 
-# Marks an edition whose link labels are escaped by link_label (an HTML comment: GitHub hides it).
+# Marks an edition written with link_label and link_destination (an HTML comment: GitHub hides it).
 TITLES_ESCAPED = "<!-- titles: escaped -->"
 
 TOPIC_ORDER = ["erc8004", "market", "skills", "payments", "security", "trading",
@@ -57,9 +57,12 @@ def link_label(s: str) -> str:
 
 
 def link_destination(url: str) -> str:
-    """A URL that stays on the heading's line: the line separators that str.splitlines()
-    honours are percent-encoded."""
-    return re.sub(r"[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", lambda m: quote(m.group()), url)
+    """A URL as an angle-delimited Markdown link destination, so a parenthesis cannot end it:
+    a backslash before \\ < and >, and the line separators that str.splitlines() honours
+    percent-encoded so the heading stays on one line.
+    scripts.build_site.parse_edition removes the brackets and backslashes in editions marked TITLES_ESCAPED."""
+    url = re.sub(r"[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", lambda m: quote(m.group()), url)
+    return "<" + re.sub(r"([\\<>])", r"\\\1", url) + ">"
 
 
 def story_lines(it: dict[str, Any]) -> list[str]:

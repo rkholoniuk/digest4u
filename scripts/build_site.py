@@ -72,12 +72,16 @@ def parse_edition(path: Path) -> tuple[list[str], list[Story]]:
             if line.startswith("- "):
                 brief.append(line[2:].strip())
         elif line.startswith("### "):
-            match = re.fullmatch(r"### \[(.*)\]\((.*)\)", line)
+            if escaped:  # scripts.build_digest.link_label and link_destination wrote the heading
+                match = re.fullmatch(r"### \[((?:\\.|[^\\\]])*)\]\(<((?:\\.|[^\\<>])*)>\)", line)
+            else:
+                match = re.fullmatch(r"### \[(.*)\]\((.*)\)", line)
             if not match or not topic:
                 raise ValueError(f"{path}: invalid story heading: {line}")
             title, url = match.groups()
-            if escaped:  # scripts.build_digest.link_label put a backslash before \\ [ ] < and `
+            if escaped:  # remove the backslashes before \\ [ ] < ` in the title and \\ < > in the URL
                 title = re.sub(r"\\([\\\[\]<`])", r"\1", title)
+                url = re.sub(r"\\([\\<>])", r"\1", url)
             stories.append(Story(topic, title, url))
         elif stories:
             for prefix, attr in fields.items():

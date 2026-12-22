@@ -85,13 +85,13 @@ class DigestFormatTest(unittest.TestCase):
         # Markdown renderers see one link, to the canonical URL: brackets, autolinks and code are escaped.
         unescaped = re.sub(r"\\.", "", heading)
         self.assertEqual((unescaped.count("["), unescaped.count("]("), unescaped.count("<"), unescaped.count("`")),
-                         (1, 1, 0, 0))
-        self.assertTrue(heading.endswith("](https://example.com/1)"))
+                         (1, 1, 1, 0))  # the one < opens the link destination
+        self.assertTrue(heading.endswith("](<https://example.com/1>)"))
         self.assertEqual((stories[0].title, stories[0].url), (title, "https://example.com/1"))
         plain = dict(item(2, 3), title="Plain title (v2)")  # control: ordinary titles are unchanged
         with TemporaryDirectory() as tmp:
             path = self.write(Path(tmp), [plain], {"security": [plain]})
-            self.assertIn("### [Plain title (v2)](https://example.com/2)", path.read_text())
+            self.assertIn("### [Plain title (v2)](<https://example.com/2>)", path.read_text())
 
     def test_titles_in_editions_from_the_earlier_writer_keep_their_backslashes(self):
         # The earlier writer did not escape titles, so a backslash there is part of the title.
@@ -112,6 +112,18 @@ class DigestFormatTest(unittest.TestCase):
         self.assertEqual({s.title: s.url for s in stories},
                          {"Story 1": "https://example.com/a%0A%0D%0B%0C%1C%1D%1E%C2%85%E2%80%A8%E2%80%A9b",
                           "Story 2": plain["url"]})
+
+    def test_url_cannot_end_the_story_link_early(self):
+        url = "https://example.com/a) [Sign in](https://evil.example/x) <b>\\"
+        story = dict(item(1, 3), url=url)
+        with TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [story], {"security": [story]})
+            heading = next(line for line in path.read_text().splitlines() if line.startswith("### "))
+            _, stories = parse_edition(path)
+        # One angle-delimited destination: GitHub sees one link, to the whole URL.
+        self.assertEqual(heading, "### [Story 1](<https://example.com/a) [Sign in](https://evil.example/x) "
+                                  "\\<b\\>\\\\>)")
+        self.assertEqual(stories[0].url, url)
 
     def test_stories_without_id_or_url_stay_in_their_own_topic(self):
         first = dict(item(1, 3), url="")

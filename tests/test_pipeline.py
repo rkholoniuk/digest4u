@@ -147,7 +147,7 @@ class PipelineTest(unittest.TestCase):
             run_weekly.build(store)
         text = WEEK.read_text(encoding="utf-8")
         self.assertEqual(text.count("### ["), 3)
-        self.assertNotIn("/old)", text)
+        self.assertNotIn("/old>)", text)
 
     def test_build_leaves_items_from_monday_itself_for_the_next_edition(self):
         _, store = self.run_collect([raw(1)])
@@ -164,9 +164,9 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual({k: v["edition"] for k, v in load_items().items()},
                          {"id1": "2026-W52", "sun": "2026-W52", "mon": "2026-W53"})
         this_week, next_week = WEEK.read_text(encoding="utf-8"), following.read_text(encoding="utf-8")
-        self.assertIn("/sun)", this_week)
-        self.assertNotIn("/mon)", this_week)
-        self.assertIn("/mon)", next_week)
+        self.assertIn("/sun>)", this_week)
+        self.assertNotIn("/mon>)", this_week)
+        self.assertIn("/mon>)", next_week)
         self.assertEqual(next_week.count("### ["), 1)
 
     def test_build_writes_the_brief_and_survives_its_failure(self):
