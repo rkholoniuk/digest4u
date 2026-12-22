@@ -91,10 +91,11 @@ def story_key(it: dict[str, Any]) -> tuple:
 
 def topic_groups(items: list[dict[str, Any]], buckets: dict[str, list[dict[str, Any]]],
                  published: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Each published story under the topic whose bucket lists it, once, in published order.
-    A bucket lists the story itself or an equal copy of it. Stories are matched first;
-    a copy then takes the first unplaced published story with its story_key, so stories
-    whose keys collide or are missing stay in their own topic."""
+    """Each published story once, under the topic of a bucket that lists it, in published order.
+    Bucket entries that are the published story objects are matched first, so those stay in
+    their own topic. A bucket entry that is a copy then takes the first unplaced published
+    story with its story_key, in bucket order: a copy with a unique key lands in its own
+    topic, but copies whose keys collide or are missing can trade topics."""
     position = {id(it): n for n, it in enumerate(published)}
     originals = {id(it) for it in items}
     placed: set[int] = set()
