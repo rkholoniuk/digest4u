@@ -147,8 +147,8 @@ footer span { font-size: 1.5rem } footer em { color: var(--muted) } footer a { f
 .new-status { margin-top: 18px; padding: 11px 14px; background: #eee8f5; color: #3b2867; font-size: 14px; font-weight: 550 }
 .stale { color: #3b2867; background: #eee8f5; padding: 1px 4px }
 /* Adding the New tag must not move the headline. Negative block margins keep the metadata row's height,
-   and the row stays on one line: the topic and source shorten instead of wrapping. */
-[data-seen] .meta > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+   and on This week the row stays on one line: the topic and source shorten instead of wrapping. */
+.day [data-seen] .meta > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .new-tag { flex: none; color: var(--paper); background: var(--violet); padding: 3px 7px; margin-block: -3px; border-radius: 2px }
 .empty { margin-top: 32px; color: var(--muted); max-width: 60ch }
 .note { margin: -6px 0 18px; color: var(--muted); font-size: 14px; max-width: 62ch }
