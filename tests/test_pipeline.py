@@ -287,6 +287,15 @@ class PipelineTest(unittest.TestCase):
             self.assertFalse(run_weekly.needs_build())  # Tuesday's items wait for next week
         self.assertFalse(WEEK.exists())
 
+    def test_auto_retries_a_build_that_failed_to_save_its_items(self):
+        _, store = self.run_collect([raw(1)])
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "save_items", side_effect=OSError("disk full")), \
+             self.assertRaises(OSError):
+            run_weekly.build(store)
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertTrue(run_weekly.needs_build())  # the next run builds the week again
+
     def test_build_still_runs_and_error_surfaces_when_collect_fails(self):
         def boom():
             raise RuntimeError("OpenAI down")

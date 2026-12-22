@@ -134,8 +134,9 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
         it["edition"] = edition
     analysis = analyze(selected)
     published = assign_tiers(analysis["items"])
-    build_digest(analysis["items"], analysis["buckets"], brief_for(published), path, published)
-    save_items(items)
+    brief = brief_for(published)
+    save_items(items)  # before the edition file: auto skips a week whose file exists (needs_build)
+    build_digest(analysis["items"], analysis["buckets"], brief, path, published)
     mark_built(edition)
     print(f"Digest updated: {path.as_posix()} ({len(selected)} items selected, {len(published)} published)")
     return path
@@ -163,7 +164,8 @@ def brief_for(published: list[dict[str, Any]]) -> list[str] | None:
 
 def mark_built(edition: str) -> None:
     """Record a finished build, even an empty one, so a quiet Monday does not turn
-    Tuesday's few items into the edition. A build that crashes is retried next run."""
+    Tuesday's few items into the edition. A build that fails before it writes the
+    edition file is retried by the next auto run."""
     save_pipeline({**load_pipeline(), "last_build_week": edition})
 
 

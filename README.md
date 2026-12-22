@@ -49,9 +49,11 @@ Everything the pipeline remembers lives in git as text:
   consecutive failures.
 - `data/pipeline.json` — `last_build_week`: the last week whose build
   completed, also when it found no items. `auto` builds a week only while that
-  week has no edition and is not `last_build_week`, so a build that fails runs
-  again on the next day. `last_collect`: when a collection run last read at
-  least one source. Each source's own result is in `data/sources.json`.
+  week has no edition file and is not `last_build_week`. A build saves the
+  items before it writes the edition file, so a build that fails before the
+  file exists runs again on the next day. `last_collect`: when a collection run
+  last read at least one source. Each source's own result is in
+  `data/sources.json`.
 
 ## GitHub Actions setup
 
@@ -60,8 +62,9 @@ Add these repo secrets:
 - `GITHUB_TOKEN` is provided automatically by GitHub Actions
 
 The **Digest pipeline** workflow runs daily at 06:00 UTC. The first run of each
-ISO week also builds that week's edition, so if Monday's run fails, Tuesday's
-makes up for it. Run it by hand from Actions → "Digest pipeline" → Run workflow:
+ISO week also builds that week's edition. If Monday's build fails before it
+writes the edition file, Tuesday's run builds it again (see `last_build_week`
+under Data). Run it by hand from Actions → "Digest pipeline" → Run workflow:
 `auto` (the default), `collect`, `build` to rebuild this week's edition from
 stored items without collecting, or `all` to collect and then rebuild.
 
