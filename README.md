@@ -5,8 +5,8 @@ A small, production-friendly pipeline that:
 2) deduplicates them and keeps only posts from the last 14 days it has not seen,
 3) fetches article text (used for the summary, never stored),
 4) summarizes each item once with OpenAI (Responses API), with a 0-3 relevance rating,
-5) builds the week's Markdown edition on the first run of each ISO week (normally Monday),
-   from everything collected since the last edition,
+5) builds the week's Markdown edition on the first run of each ISO week (normally Monday);
+   Digest output below says which items it takes,
 6) commits updates automatically via GitHub Actions.
 
 Collecting daily matters: busy feeds list only their latest posts. In December 2026
@@ -24,23 +24,39 @@ pip install -r requirements.txt
 export OPENAI_API_KEY="sk-...."
 export OPENAI_MODEL="gpt-4o-mini"
 
-python scripts/run_weekly.py           # collect; build this week's edition if it has none
+python scripts/run_weekly.py           # collect; build this week's edition once per ISO week
 python scripts/run_weekly.py collect   # gather and summarize new items only
+python scripts/run_weekly.py build     # rebuild this week's edition from stored items
 python scripts/run_weekly.py all       # collect, then rebuild this week's edition
 ```
 
-Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition takes every stored item
-not yet in an edition; building again in the same week adds anything collected since.
+Digest output: `digest/<YEAR>/<YEAR>-W<WW>.md`. An edition's issue date is the
+Monday of its ISO week, even when the build runs later. An edition's candidates
+are the items already assigned to it, plus the stored items not yet in an
+edition that were collected before 00:00 UTC on its issue date: normally the
+Monday–Sunday before, plus any older item that no earlier edition took. The
+ranking (see Configuration) decides which candidates appear. Items from the
+issue date itself wait for the next edition. Building again in the same week
+ranks all candidates again, so a story already in the edition can change rank
+or drop out, and an earlier item the first build missed can join.
 
 ## Data
 
 Everything the pipeline remembers lives in git as text:
 
-- `data/items.jsonl` — one summarized item per line, with the edition it went into.
+- `data/items.jsonl` — one summarized item per line, with the edition it is
+  assigned to. Every candidate of an edition is assigned to it, also when the
+  ranking leaves it out of the issue.
 - `data/sources.json` — each source's last check, last success, item count and
   consecutive failures.
-- `data/pipeline.json` — the last week a build was attempted, so each week is
-  built once, by its first run.
+- `data/pipeline.json` — `last_build_week`: the last week whose build
+  completed, also when it found no items. `auto` builds a week only while that
+  week has no edition file and is not `last_build_week`. A build saves the
+  items before it writes the edition file, so a build that fails before the
+  file exists runs again on the next day. `last_collect`: the start time of the
+  last collection run that read at least one source and finished. A run that
+  stops with an error (no API key, or every summary failed) leaves it
+  unchanged. Each source's own result is in `data/sources.json`.
 
 ## GitHub Actions setup
 
@@ -49,9 +65,11 @@ Add these repo secrets:
 - `GITHUB_TOKEN` is provided automatically by GitHub Actions
 
 The **Digest pipeline** workflow runs daily at 06:00 UTC. The first run of each
-ISO week also builds that week's edition, so if Monday's run fails, Tuesday's
-makes up for it. Run it by hand from Actions → "Digest pipeline" → Run workflow:
-`auto` (the default), `collect`, or `all` to rebuild this week's edition.
+ISO week also builds that week's edition. If Monday's build fails before it
+writes the edition file, Tuesday's run builds it again (see `last_build_week`
+under Data). Run it by hand from Actions → "Digest pipeline" → Run workflow:
+`auto` (the default), `collect`, `build` to rebuild this week's edition from
+stored items without collecting, or `all` to collect and then rebuild.
 
 If a source fails three runs in a row (three days on the daily schedule), the
 run fails with an error naming the source, so GitHub notifies you. The site is
@@ -65,12 +83,16 @@ Posts without a readable date are treated as new.
 
 Stories are grouped by topic using terms in the headline, then by known
 publisher sections or repositories. Unmatched stories appear under Other.
-Within a topic, stories are ranked by the summarizer's relevance rating.
+`rank_key` in `scripts/analyze.py` ranks the stories, and `assign_tiers` there
+sorts them into tiers and holds the per-topic limits. A story over its topic's
+worth-reading limit moves to In brief; stories over the In brief or Shipped
+limit are left out of the issue.
 
 ## Notes
 
 - This project uses the OpenAI API key.
-- Each URL is summarized once, so collecting daily costs the same as weekly.
+- Stored items are not summarized again: each run summarizes only the items it
+  has not stored yet.
 
 ## Digest website
 
@@ -82,15 +104,54 @@ python3 scripts/build_site.py
 python3 -m http.server 8000 --directory _site
 ```
 
-Open <http://localhost:8000/>. The homepage shows the newest edition. Each
-week has a permanent link in the archive. Fonts and cover art ship with the
-site. Building it requires only the Python standard library.
+Open <http://localhost:8000/>. Pages:
+
+- **Latest issue** (homepage) and a permanent page per week in the archive.
+  The masthead and the archive show the issue date (see Digest output above).
+  When every story in an issue was collected in the Monday–Sunday before it, they
+  also show those days; otherwise they show "Week of" and the issue date.
+  Issues with tier metadata (**Tier** lines in the Markdown) show these
+  sections in this order, each only when the issue has content for it:
+  **The week in 60 seconds** (the brief, which opens the issue when it is
+  available: a short list of points written when the issue is built, from its
+  Must read and worth-reading stories, or from its highest-ranked stories when
+  it has neither), **Must read** (the highest-ranked stories rated relevant, as
+  cards), the other relevant stories as a linked headline and one sentence,
+  **In brief** (one line each) and **Shipped** (a table of GitHub releases and
+  commits). When an issue has no Must read story, its highest-ranked
+  worth-reading story takes that place as **Top story**. A topic with several
+  worth-reading stories gets its own section. Stories from the other topics
+  share one section, **Also worth reading**, or **Worth reading** when no topic
+  has several. Issues without tier metadata keep the original layout: topic
+  sections of full story cards.
+- **This week** (`live.html`): the stories not in an issue yet, grouped by
+  UTC day. It is rebuilt with the site; `.github/workflows/pages.yml` sets
+  when. The page is built with
+  absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
+  day and "Last collected …" for the reader's own date and time zone. "Last
+  collected" is `last_collect` (see Data; absent until one is recorded); when
+  it is old (`STALE_HOURS` in `web/live.js`), the page says newer stories may be
+  missing. Stories
+  that arrived after the version of the page a reader last saw are marked New
+  (remembered in that browser's localStorage only). Stories collected before
+  this Monday and in no issue yet are listed apart. While this Monday's issue
+  has not been built (a build that found no stories counts), they are its
+  candidates: this page and the homepage banner name it as the next issue and
+  count them.
+- **Archive**.
+
+Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
+has no brief only when writing it fails (no API key, an API error, or too few
+usable points; see `write_brief` in `scripts/summarize_openai.py`); the issue is
+then published without one.
+
+Fonts and cover art ship with the site. Building it requires only the Python
+standard library.
 
 For GitHub Pages, select **Settings → Pages → Build and deployment → Source →
 GitHub Actions**. Once the changes are on `main`, the **Digest website**
-workflow can publish the site manually, after a successful **Digest pipeline**
-run, or after changes to the site or digest files on `main`. Only `_site/`
-is uploaded.
+workflow publishes the site on the triggers listed in
+`.github/workflows/pages.yml`, including a manual run. Only `_site/` is uploaded.
 
 Run the checks with `python3 -m unittest discover -s tests`. The pipeline tests
 are skipped unless `requirements.txt` is installed.
