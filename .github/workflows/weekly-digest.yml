@@ -1,11 +1,16 @@
 name: Digest pipeline
 
-# One run a day: collect and summarize new items, and on the first run of each
-# ISO week (normally Monday) also build that week's edition. A missed Monday is
-# made up by the next run, and there is no second schedule to collide with.
+# Two runs a day: collect and summarize new items, and on the first run of each
+# ISO week (normally Monday) also build that week's edition.
+# GitHub delays scheduled runs by hours and sometimes drops them, worst at the top
+# of the hour, so both times are off the hour and the second backs up the first.
+# The two cannot collide: the concurrency group below runs them one at a time,
+# each checks out the latest main, and "auto" builds an edition only if the week
+# has none, so the later run just collects.
 on:
   schedule:
-    - cron: "0 6 * * *" # daily 06:00 UTC
+    - cron: "23 5 * * *"  # daily 05:23 UTC
+    - cron: "47 11 * * *" # daily 11:47 UTC, backup
   workflow_dispatch:
     inputs:
       mode:
@@ -69,7 +74,7 @@ jobs:
           git pull --rebase
           git push
 
-      # Fails the run (and GitHub notifies you) when a source has failed 3 runs in a row.
+      # Fails the run (and GitHub notifies you) when a source has failed FAIL_AFTER (6) runs in a row.
       # The Pages workflow still publishes after a failed run, so this never blocks the site.
       - name: Check source health
         run: python -m scripts.health

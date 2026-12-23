@@ -9,7 +9,7 @@
 
 Collecting daily matters because busy feeds only list their latest posts: a
 weekly fetch of the Google Blog saw about 1.4 days of a 7-day week. Building
-from "auto" means a missed or failed Monday run is made up by the next day's run.
+from "auto" means a missed or failed Monday run is made up by the next run.
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
             try:
                 data = summarize_item(title=it.get("title", ""), url=it["url"], kind=it.get("kind", "article"),
                                       published=it.get("published", ""), text=text)
-            except Exception as exc:  # leave it unstored so tomorrow's run retries it
+            except Exception as exc:  # leave it unstored so the next run retries it
                 failed += 1
                 print(f"::warning title=Summary failed::{it['url']}: {type(exc).__name__}: {exc}"[:500])
                 continue

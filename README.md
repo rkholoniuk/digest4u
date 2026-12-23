@@ -53,7 +53,7 @@ Everything the pipeline remembers lives in git as text:
   completed, also when it found no items. `auto` builds a week only while that
   week has no edition file and is not `last_build_week`. A build saves the
   items before it writes the edition file, so a build that fails before the
-  file exists runs again on the next day. `last_collect`: the start time of the
+  file exists is retried by the next run. `last_collect`: the start time of the
   last collection run that read at least one source and finished. A run that
   stops with an error (no API key, or every summary failed) leaves it
   unchanged. Each source's own result is in `data/sources.json`.
@@ -64,14 +64,16 @@ Add these repo secrets:
 - `OPENAI_API_KEY` (required)
 - `GITHUB_TOKEN` is provided automatically by GitHub Actions
 
-The **Digest pipeline** workflow runs daily at 06:00 UTC. The first run of each
-ISO week also builds that week's edition. If Monday's build fails before it
-writes the edition file, Tuesday's run builds it again (see `last_build_week`
+The **Digest pipeline** workflow is scheduled twice a day, at 05:23 and 11:47 UTC.
+GitHub often starts scheduled runs hours late and sometimes skips them, so the
+second run is a backup; when both run, the later one only collects. The first
+run of each ISO week also builds that week's edition. If that build fails before
+it writes the edition file, the next run builds it again (see `last_build_week`
 under Data). Run it by hand from Actions → "Digest pipeline" → Run workflow:
 `auto` (the default), `collect`, `build` to rebuild this week's edition from
 stored items without collecting, or `all` to collect and then rebuild.
 
-If a source fails three runs in a row (three days on the daily schedule), the
+If a source fails six runs in a row (about three days at two runs a day), the
 run fails with an error naming the source, so GitHub notifies you. The site is
 still published. Fix or remove the source in `sources.yaml`.
 
