@@ -1,7 +1,8 @@
 """Run the digest pipeline.
 
     python scripts/run_weekly.py           # auto (the daily job): collect, then build this
-                                           # week's edition if it does not exist yet
+                                           # week's edition once per ISO week (an empty
+                                           # build counts)
     python scripts/run_weekly.py collect   # collect and summarize only
     python scripts/run_weekly.py build     # (re)build this week's edition from stored items
     python scripts/run_weekly.py all       # collect, then (re)build
@@ -15,7 +16,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,13 +28,13 @@ if __package__ in (None, ""):
     sys.path.append(str(Path(__file__).resolve().parents[1]))
     __package__ = "scripts"
 
-from .analyze import analyze, bucket_item
+from .analyze import analyze, assign_tiers, bucket_item
 from .build_digest import build_digest, iso_week_path
 from .collect import collect_all
 from .fetch_text import fetch_article_text
 from .health import update_health
 from .store import load_items, load_pipeline, load_sources, save_items, save_pipeline, save_sources
-from .summarize_openai import summarize_item
+from .summarize_openai import summarize_item, write_brief
 
 # A post we have never seen is only new if it is recent. This stops a newly
 # added or moved feed from pulling its whole back catalogue into one edition.
@@ -106,16 +107,25 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
         save_items(items)  # keep what was summarized even if a later item crashes the run
     if failed and not added:
         raise RuntimeError(f"All {failed} summaries failed; see the warnings above.")
+    if any(rep["ok"] for rep in reports):  # the last run that read at least one source; This week shows it
+        save_pipeline({**load_pipeline(), "last_collect": stamp})
     return added
 
 
 def build(items: dict[str, dict[str, Any]]) -> Path | None:
-    """Put every item not yet in an edition into this week's edition and write it.
+    """Select this week's candidates, assign them to its edition, and write it.
 
-    Re-running in the same week rebuilds the edition with anything collected since.
+    Candidates are the items not yet in an edition that were collected before this
+    Monday (00:00 UTC), older backlog included, plus the items already assigned to
+    this week, so a rebuild keeps them and adds any earlier item it missed. Items
+    collected on Monday itself, including by the run that builds, wait for the next
+    edition. assign_tiers ranks the candidates and decides which are published.
     """
-    edition = iso_week_path().stem
-    selected = [it for it in items.values() if it.get("edition") in (None, edition)]
+    path = iso_week_path()  # once: the clock may pass Monday while the brief is written
+    edition = path.stem
+    cutoff = date.fromisocalendar(int(edition[:4]), int(edition[-2:]), 1).isoformat()
+    selected = [it for it in items.values() if it.get("edition") == edition
+                or (it.get("edition") is None and (it.get("first_seen") or "")[:10] < cutoff)]
     if not selected:
         print(f"No items for {edition}.")
         mark_built(edition)
@@ -123,16 +133,39 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     for it in selected:
         it["edition"] = edition
     analysis = analyze(selected)
-    path = build_digest(analysis["items"], analysis["buckets"])
-    save_items(items)
+    published = assign_tiers(analysis["items"])
+    brief = brief_for(published)
+    save_items(items)  # before the edition file: auto skips a week whose file exists (needs_build)
+    build_digest(analysis["items"], analysis["buckets"], brief, path, published)
     mark_built(edition)
-    print(f"Digest updated: {path.as_posix()} ({len(selected)} items)")
+    print(f"Digest updated: {path.as_posix()} ({len(selected)} items selected, {len(published)} published)")
     return path
+
+
+BRIEF_STORIES = 12
+
+
+def brief_for(published: list[dict[str, Any]]) -> list[str] | None:
+    """The 60-second brief, written from the edition's top stories (`published` is the
+    ranked list from assign_tiers). None if it fails: an edition without a brief is
+    better than no edition."""
+    top = [it for it in published if it["tier"] in ("must", "worth")][:BRIEF_STORIES]
+    # A week of only releases or low-rated stories still gets a brief, from its best stories.
+    top = top or published[:BRIEF_STORIES]
+    if not top:
+        return None
+    shipped = sum(1 for it in published if it["tier"] == "shipped" and not any(it is t for t in top))
+    try:
+        return write_brief(top, shipped)
+    except Exception as exc:
+        print(f"::warning title=Brief failed::{type(exc).__name__}: {exc}"[:500])
+        return None
 
 
 def mark_built(edition: str) -> None:
     """Record a finished build, even an empty one, so a quiet Monday does not turn
-    Tuesday's few items into the edition. A build that crashes is retried next run."""
+    Tuesday's few items into the edition. A build that fails before it writes the
+    edition file is retried by the next auto run."""
     save_pipeline({**load_pipeline(), "last_build_week": edition})
 
 
