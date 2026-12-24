@@ -50,13 +50,16 @@ Everything the pipeline remembers lives in git as text:
 - `data/sources.json` — each source's last check, last success, item count and
   consecutive failures.
 - `data/pipeline.json` — `last_build_week`: the last week whose build
-  completed, also when it found no items. `auto` builds a week only while that
-  week has no edition file and is not `last_build_week`. A build saves the
-  items before it writes the edition file, so a build that fails before the
-  file exists is retried by the next run. `last_collect`: the start time of the
-  last collection run that read at least one source and finished. A run that
-  stops with an error (no API key, or every summary failed) leaves it
-  unchanged. Each source's own result is in `data/sources.json`.
+  completed, also when it found no items. `auto` builds a week until it is
+  `last_build_week`. A build writes the edition file and `digest/README.md`,
+  then saves which items went into the edition, and sets `last_build_week`
+  last, so a build that fails at any step is retried by the next run that
+  week. If no build of the week finishes, its stories go into the next week's
+  edition instead. A retry writes the brief again, so its wording can change.
+  `last_collect`: the start time of the last collection run that read at least
+  one source and finished. A run that stops with an error (no API key, or
+  every summary failed) leaves it unchanged. Each source's own result is in
+  `data/sources.json`.
 
 ## GitHub Actions setup
 
@@ -67,11 +70,11 @@ Add these repo secrets:
 The **Digest pipeline** workflow is scheduled twice a day, at 05:23 and 11:47 UTC.
 GitHub often starts scheduled runs hours late and sometimes skips them, so the
 second run is a backup; when both run, the later one only collects. The first
-run of each ISO week also builds that week's edition. If that build fails before
-it writes the edition file, the next run builds it again (see `last_build_week`
-under Data). Run it by hand from Actions → "Digest pipeline" → Run workflow:
-`auto` (the default), `collect`, `build` to rebuild this week's edition from
-stored items without collecting, or `all` to collect and then rebuild.
+run of each ISO week also builds that week's edition. If that build fails, the
+next run builds it again (see `last_build_week` under Data). Run it by hand
+from Actions → "Digest pipeline" → Run workflow: `auto` (the default),
+`collect`, `build` to rebuild this week's edition from stored items without
+collecting, or `all` to collect and then rebuild.
 
 If a source fails six runs in a row (about three days at two runs a day), the
 run fails with an error naming the source, so GitHub notifies you. The site is

@@ -5,8 +5,8 @@ name: Digest pipeline
 # GitHub delays scheduled runs by hours and sometimes drops them, worst at the top
 # of the hour, so both times are off the hour and the second backs up the first.
 # The two cannot collide: the concurrency group below runs them one at a time,
-# each checks out the latest main, and "auto" builds an edition only if the week
-# has none, so the later run just collects.
+# each checks out the latest main, and "auto" builds a week only until a build of
+# it finishes (last_build_week), so the later run just collects.
 on:
   schedule:
     - cron: "23 5 * * *"  # daily 05:23 UTC
