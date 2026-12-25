@@ -410,8 +410,9 @@ def load_live(items_path: Path | None, now: datetime, editions: set[str] | froze
         items = [item for item in read_jsonl(items_path) if item.get("edition") is None]
     items.sort(key=lambda it: (it.get("first_seen") or "", it.get("relevance") or 0), reverse=True)
     # Items from before this Monday are listed apart. While this Monday's issue has not
-    # been built (its build is late or failed; see run_weekly.needs_build), they are its
-    # candidates and it is the next issue.
+    # been written (its build is late or failed), they are its candidates and it is the
+    # next issue. Once the file exists the issue counts as out, even if its build then
+    # failed before saving the assignments; the next run's rebuild assigns them.
     cutoff = week_start.isoformat()
     current = [it for it in items if (it.get("first_seen") or "")[:10] >= cutoff]
     earlier = [it for it in items if (it.get("first_seen") or "")[:10] < cutoff]

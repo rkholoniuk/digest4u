@@ -113,7 +113,7 @@ def collect(cfg: dict[str, Any], items: dict[str, dict[str, Any]], now: datetime
 
 
 def build(items: dict[str, dict[str, Any]]) -> Path | None:
-    """Select this week's candidates, assign them to its edition, and write it.
+    """Select this week's candidates, write its edition, and save which items went into it.
 
     Candidates are the items not yet in an edition that were collected before this
     Monday (00:00 UTC), older backlog included, plus the items already assigned to
@@ -135,8 +135,11 @@ def build(items: dict[str, dict[str, Any]]) -> Path | None:
     analysis = analyze(selected)
     published = assign_tiers(analysis["items"])
     brief = brief_for(published)
-    save_items(items)  # before the edition file: auto skips a week whose file exists (needs_build)
+    # Edition file and digest/README.md first, then the assignments, then the mark: a
+    # build that fails at any step leaves the week unmarked, so the next auto run redoes
+    # all of it, and no story is assigned to an edition that was never written.
     build_digest(analysis["items"], analysis["buckets"], brief, path, published)
+    save_items(items)
     mark_built(edition)
     print(f"Digest updated: {path.as_posix()} ({len(selected)} items selected, {len(published)} published)")
     return path
@@ -164,15 +167,15 @@ def brief_for(published: list[dict[str, Any]]) -> list[str] | None:
 
 def mark_built(edition: str) -> None:
     """Record a finished build, even an empty one, so a quiet Monday does not turn
-    Tuesday's few items into the edition. A build that fails before it writes the
-    edition file is retried by the next auto run."""
+    Tuesday's few items into the edition. This is the last step of a build: a build
+    that fails before it is retried by the next auto run."""
     save_pipeline({**load_pipeline(), "last_build_week": edition})
 
 
 def needs_build() -> bool:
-    """True on the first run of an ISO week that has no edition yet."""
-    week = iso_week_path()
-    return not week.exists() and load_pipeline().get("last_build_week") != week.stem
+    """True until a build of this ISO week finishes (mark_built). The edition file
+    alone does not count: a build can write it and then fail."""
+    return load_pipeline().get("last_build_week") != iso_week_path().stem
 
 
 def main(argv: list[str] | None = None) -> None:

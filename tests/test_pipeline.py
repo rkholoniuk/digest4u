@@ -271,10 +271,12 @@ class PipelineTest(unittest.TestCase):
                 calls.append(f"raised: {exc}")
         return calls
 
-    def test_auto_builds_only_when_the_week_has_no_edition(self):
+    def test_auto_builds_until_the_week_is_marked_built(self):
         self.assertEqual(self.run_main(None), ["collect", "build"])
         WEEK.parent.mkdir(parents=True)
-        WEEK.write_text("# done\n", encoding="utf-8")
+        WEEK.write_text("# written, then the build failed\n", encoding="utf-8")
+        self.assertEqual(self.run_main("auto"), ["collect", "build"])  # the file alone does not count
+        run_weekly.mark_built(WEEK.stem)
         self.assertEqual(self.run_main("auto"), ["collect"])
         self.assertEqual(self.run_main("all"), ["collect", "build"])
         self.assertEqual(self.run_main("collect"), ["collect"])
@@ -295,6 +297,34 @@ class PipelineTest(unittest.TestCase):
             run_weekly.build(store)
         with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
             self.assertTrue(run_weekly.needs_build())  # the next run builds the week again
+
+    def test_a_failed_edition_write_assigns_no_story_and_is_retried(self):
+        _, store = self.run_collect([raw(1)])
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), \
+             patch.object(run_weekly, "build_digest", side_effect=OSError("disk full")), \
+             self.assertRaises(OSError):
+            run_weekly.build(store)
+        self.assertIsNone(load_items()["id1"]["edition"])  # still on This week, still a candidate
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertTrue(run_weekly.needs_build())
+            self.assertEqual(run_weekly.build(load_items()), WEEK)
+            self.assertFalse(run_weekly.needs_build())
+        self.assertEqual(load_items()["id1"]["edition"], "2026-W52")
+
+    def test_a_failed_readme_update_after_the_edition_is_retried(self):
+        _, store = self.run_collect([raw(1)])
+        Path("digest/README.md").mkdir(parents=True)  # writing it fails
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK), self.assertRaises(OSError):
+            run_weekly.build(store)
+        self.assertTrue(WEEK.exists())
+        self.assertIsNone(load_items()["id1"]["edition"])
+        Path("digest/README.md").rmdir()
+        with patch.object(run_weekly, "iso_week_path", return_value=WEEK):
+            self.assertTrue(run_weekly.needs_build())  # the edition file exists, but the build did not finish
+            self.assertEqual(run_weekly.build(load_items()), WEEK)
+            self.assertFalse(run_weekly.needs_build())
+        self.assertIn("2026-W52", Path("digest/README.md").read_text(encoding="utf-8"))
+        self.assertEqual(load_items()["id1"]["edition"], "2026-W52")
 
     def test_build_still_runs_and_error_surfaces_when_collect_fails(self):
         def boom():
