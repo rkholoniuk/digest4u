@@ -120,7 +120,8 @@ class DigestFormatTest(unittest.TestCase):
             path = self.write(Path(tmp), [story], {"security": [story]})
             heading = next(line for line in path.read_text().splitlines() if line.startswith("### "))
             _, stories = parse_edition(path)
-        # One angle-delimited destination: GitHub sees one link, to the whole URL.
+        # The whole URL is written as one angle-delimited destination, with <, > and backslashes escaped,
+        # and parse_edition reads the original URL back.
         self.assertEqual(heading, "### [Story 1](<https://example.com/a) [Sign in](https://evil.example/x) "
                                   "\\<b\\>\\\\>)")
         self.assertEqual(stories[0].url, url)
