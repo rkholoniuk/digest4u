@@ -129,24 +129,25 @@ Open <http://localhost:8000/>. Pages:
   share one section, **Also worth reading**, or **Worth reading** when no topic
   has several. Issues without tier metadata keep the original layout: topic
   sections of full story cards.
-- **This week** (`live.html`): the stories not in an issue yet, grouped by
-  UTC day. It is rebuilt with the site; `.github/workflows/pages.yml` sets
-  when. The page is built with
-  absolute dates; `web/live.js` relabels Today and Yesterday, the highlighted
-  day and "Last collected …" for the reader's own date and time zone. "Last
-  collected" is `last_collect` (see Data; absent until one is recorded); when
-  it is old (`STALE_HOURS` in `web/live.js`), the page says newer stories may be
-  missing. Stories
-  that arrived after the version of the page a reader last saw are marked New
-  (remembered in that browser's localStorage only). Stories collected before
-  this Monday and in no issue yet are listed apart. While this Monday's issue
-  has not been built (a build that found no stories counts), they are its
-  candidates: this page and the homepage banner name it as the next issue and
-  count them.
+- **This week** (`live.html`): the stories not yet assigned to an issue,
+  grouped by UTC day. A story an issue considered but left out (see the tier
+  limits above) is assigned to it too, so it is not listed again. The page is
+  rebuilt with the site; `.github/workflows/pages.yml` sets when. It is built
+  with absolute dates; `web/live.js` relabels Today and Yesterday, the
+  highlighted day and "Last collected …" for the reader's own date and time
+  zone. "Last collected" is `last_collect` (see Data; absent until one is
+  recorded); when it is old (`STALE_HOURS` in `web/live.js`), the page says
+  newer stories may be missing. Stories that arrived after the version of the
+  page a reader last saw are marked New (remembered in that browser's
+  localStorage only). Stories collected before this Monday and not yet assigned
+  are listed apart. While this Monday's issue has not been built (a build that
+  found no stories counts), they are its candidates: this page and the homepage
+  banner name it as the next issue and count them.
 - **Archive**.
 
-Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. An issue
-has no brief only when writing it fails (no API key, an API error, or too few
+Rebuilding a week (`run_weekly.py build` or `all`) writes a new brief. Issues
+built before the brief was added have none. A newer issue has no brief only
+when writing it fails (no API key, an API error, or too few
 usable points; see `write_brief` in `scripts/summarize_openai.py`); the issue is
 then published without one.
 
@@ -159,4 +160,7 @@ workflow publishes the site on the triggers listed in
 `.github/workflows/pages.yml`, including a manual run. Only `_site/` is uploaded.
 
 Run the checks with `python3 -m unittest discover -s tests`. The pipeline tests
-are skipped unless `requirements.txt` is installed.
+are skipped unless `requirements.txt` is installed. `tests/test_live_js.py` runs
+`web/live.js` in Node (`tests/live_dom.js`) and is skipped when `node` is not
+on the PATH, except in CI, where it fails instead (GitHub's Ubuntu runners have
+Node).
